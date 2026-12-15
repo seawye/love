@@ -38,27 +38,55 @@ jobs:
       - name: Install NASM
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $nasmDir = "$env:RUNNER_TEMP\nasm"
           New-Item -ItemType Directory -Force -Path $nasmDir | Out-Null
-          curl.exe -L -sS -o "$nasmDir\nasm.zip" "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip"
+          curl.exe -f -L -sS -o "$nasmDir\nasm.zip" "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "curl nasm failed ($LASTEXITCODE)" }
           tar.exe -xf "$nasmDir\nasm.zip" -C $nasmDir
+          if ($LASTEXITCODE -ne 0) { throw "tar nasm failed ($LASTEXITCODE)" }
           echo "$nasmDir\nasm-2.16.03" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Fetch vendor/zed and apply gpui.patch
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $tar = "$env:RUNNER_TEMP\zed-$env:ZED_COMMIT.tar.gz"
+          if (Test-Path vendor\zed) { Remove-Item -Recurse -Force vendor\zed }
           New-Item -ItemType Directory -Force -Path vendor | Out-Null
-          curl.exe -L -sS -o $tar "https://codeload.github.com/zed-industries/zed/tar.gz/$env:ZED_COMMIT"
+          curl.exe -f -L -sS -o $tar "https://codeload.github.com/zed-industries/zed/tar.gz/$env:ZED_COMMIT"
+          if ($LASTEXITCODE -ne 0) { throw "curl zed tarball failed ($LASTEXITCODE)" }
           tar.exe -xzf $tar -C vendor
+          if ($LASTEXITCODE -ne 0) { throw "tar extract zed failed ($LASTEXITCODE)" }
           Rename-Item -Path "vendor\zed-$env:ZED_COMMIT" -NewName "zed"
+
+          # Normalize patch line endings to LF so git apply matches tarball LF files on Windows
+          $patchFile = "$env:RUNNER_TEMP\gpui.patch"
+          $rawPatch = [System.IO.File]::ReadAllText("${{ github.workspace }}\patches\gpui.patch", [System.Text.UTF8Encoding]::new($false))
+          $lfPatch = $rawPatch.Replace("`r`n", "`n")
+          [System.IO.File]::WriteAllText($patchFile, $lfPatch, [System.Text.UTF8Encoding]::new($false))
+
+          # Isolate vendor/zed from the parent git repo so git apply resolves paths inside vendor/zed
           Push-Location vendor\zed
-          git apply --whitespace=nowarn ..\..\patches\gpui.patch
-          Pop-Location
+          try {
+            git init -q
+            if ($LASTEXITCODE -ne 0) { throw "git init in vendor/zed failed ($LASTEXITCODE)" }
+            git apply --whitespace=nowarn "$patchFile"
+            if ($LASTEXITCODE -ne 0) { throw "git apply gpui.patch failed ($LASTEXITCODE)" }
+          } finally {
+            if (Test-Path .git) { Remove-Item -Recurse -Force .git }
+            Pop-Location
+          }
+
+          if (-not (Test-Path 'vendor\zed\crates\gpui\src\nv12.rs')) {
+            throw "gpui.patch verification failed: vendor/zed/crates/gpui/src/nv12.rs not created"
+          }
+          Write-Host "gpui.patch applied and verified successfully."
 
       - name: Build love.exe and dc-setup
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $rc = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter 'rc.exe' -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match '\\x64\\rc\.exe$' } |
             Sort-Object FullName -Descending |
@@ -68,10 +96,12 @@ jobs:
             $env:RC = $rc.FullName
           }
           cargo build --release -p love -p dc-setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package dist/love-setup.exe
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path target\dist\release | Out-Null
           Copy-Item target\release\love.exe target\dist\release\love.exe -Force
           Copy-Item target\release\love-setup.exe target\dist\release\love-setup.exe -Force
@@ -79,6 +109,7 @@ jobs:
           $env:LOVE_RELEASE_KEYS = "$env:RUNNER_TEMP\love-release-keys"
           $env:LOVE_DIST_DIR = "${{ github.workspace }}\dist"
           cargo xtask package --allow-dirty
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload love-setup.exe artifact
         uses: actions/upload-artifact@v4
