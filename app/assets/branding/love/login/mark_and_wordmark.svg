@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 48" fill="none">
+  <rect x="4" y="4" width="40" height="40" rx="11" fill="#EB4572"/>
+  <path d="M24 34.4C23.6 34.4 23.2 34.2 22.8 33.9C17.4 29.4 12.4 25.1 12.4 19.5C12.4 15.8 15.3 13 18.9 13C21 13 22.9 14 24 15.6C25.1 14 27 13 29.1 13C32.7 13 35.6 15.8 35.6 19.5C35.6 25.1 30.6 29.4 25.2 33.9C24.8 34.2 24.4 34.4 24 34.4Z" fill="#FFFFFF"/>
+  <text x="56" y="33" fill="#FFFFFF" font-family="Segoe UI, Inter, sans-serif" font-size="28" font-weight="700" letter-spacing="0.5">love</text>
+</svg>

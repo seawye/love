@@ -1,0 +1,95 @@
+name: Build Love (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish GitHub Release with love-setup.exe"
+        type: boolean
+        default: true
+      tag:
+        description: "Release tag (e.g. v0.6.1)"
+        type: string
+        default: "v0.6.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      ZED_COMMIT: b5cd310b3b54dfc659fcc06453e6358843dfe216
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NASM
+        shell: pwsh
+        run: |
+          $nasmDir = "$env:RUNNER_TEMP\nasm"
+          New-Item -ItemType Directory -Force -Path $nasmDir | Out-Null
+          curl.exe -L -sS -o "$nasmDir\nasm.zip" "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip"
+          tar.exe -xf "$nasmDir\nasm.zip" -C $nasmDir
+          echo "$nasmDir\nasm-2.16.03" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Fetch vendor/zed and apply gpui.patch
+        shell: pwsh
+        run: |
+          $tar = "$env:RUNNER_TEMP\zed-$env:ZED_COMMIT.tar.gz"
+          New-Item -ItemType Directory -Force -Path vendor | Out-Null
+          curl.exe -L -sS -o $tar "https://codeload.github.com/zed-industries/zed/tar.gz/$env:ZED_COMMIT"
+          tar.exe -xzf $tar -C vendor
+          Rename-Item -Path "vendor\zed-$env:ZED_COMMIT" -NewName "zed"
+          Push-Location vendor\zed
+          git apply --whitespace=nowarn ..\..\patches\gpui.patch
+          Pop-Location
+
+      - name: Build love.exe and dc-setup
+        shell: pwsh
+        run: |
+          $rc = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter 'rc.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\rc\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if ($rc) {
+            $env:PATH = "$($rc.DirectoryName);$env:PATH"
+            $env:RC = $rc.FullName
+          }
+          cargo build --release -p love -p dc-setup
+
+      - name: Package dist/love-setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target\dist\release | Out-Null
+          Copy-Item target\release\love.exe target\dist\release\love.exe -Force
+          Copy-Item target\release\love-setup.exe target\dist\release\love-setup.exe -Force
+          $env:LOVE_PACKAGE_SKIP_BUILD = "1"
+          $env:LOVE_RELEASE_KEYS = "$env:RUNNER_TEMP\love-release-keys"
+          $env:LOVE_DIST_DIR = "${{ github.workspace }}\dist"
+          cargo xtask package --allow-dirty
+
+      - name: Upload love-setup.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: love-setup-windows
+          path: dist/love-setup.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+          name: Love ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+          files: dist/love-setup.exe
