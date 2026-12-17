@@ -216,7 +216,7 @@ impl Root {
             let ed = cx.new(|cx| {
                 let mut e = crate::editor::Editor::new(super::search::field_style(), cx);
                 e.set_single_line(true);
-                e.set_placeholder_message("https://github.com/namelapp/love");
+                e.set_placeholder_message("https://github.com/seawye/love");
                 e.set_text(&initial);
                 e
             });
@@ -346,7 +346,7 @@ impl Root {
                 .child(version)
                 .child(row(
                     "Репозиторий обновлений (GitHub URL)",
-                    "Оставьте пустым для использования https://github.com/namelapp/love по умолчанию.",
+                    "Оставьте пустым для использования https://github.com/seawye/love по умолчанию.",
                     vec![repo_input],
                 ))
                 .child(row(

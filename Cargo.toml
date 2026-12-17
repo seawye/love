@@ -7,7 +7,7 @@ exclude = ["vendor", "third_party"]
 edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
-repository = "https://github.com/namelapp/love"
+repository = "https://github.com/seawye/love"
 
 [workspace.dependencies]
 anyhow = "1"
