@@ -30,9 +30,21 @@ use std::process::Command;
 const TARGET_DIR: &str = "target/dist-linux";
 const NAME: &str = "love";
 
-/// The desktop entry every Linux package carries (the PKGBUILD's source build reads the same file). `Exec` and `Icon`
-/// name the installed program and icon, which the archive's install script rewrites to its folder.
-const DESKTOP_ENTRY: &str = include_str!("../../packaging/linux/love.desktop");
+const DESKTOP_ENTRY: &str = "\
+[Desktop Entry]
+Type=Application
+Name=love
+GenericName=Discord Client
+Comment=Text and voice chat for gamers.
+Exec=love --url -- %u
+Icon=love
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=discord;chat;voice;
+MimeType=x-scheme-handler/discord;
+StartupWMClass=love
+StartupNotify=true
+";
 
 /// Desktop entry with LF line endings even when checked out with CRLF on Windows.
 fn desktop_entry() -> String {
