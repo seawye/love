@@ -64,42 +64,47 @@ impl PluginCategory {
     }
 
     fn matches(self, id: &str) -> bool {
-        if self == Self::All {
-            return true;
-        }
         let tags = plugins::tags_for(id);
-        tags.iter().any(|t| match self {
+        match self {
             Self::All => true,
-            Self::Chat => matches!(
-                t,
-                PluginTag::Chat | PluginTag::Emotes | PluginTag::Reactions | PluginTag::Commands
-            ),
-            Self::Ui => matches!(
-                t,
-                PluginTag::Appearance
-                    | PluginTag::Customisation
-                    | PluginTag::Organisation
-                    | PluginTag::Accessibility
-                    | PluginTag::Servers
-                    | PluginTag::Roles
-            ),
-            Self::VoiceMedia => matches!(t, PluginTag::Voice | PluginTag::Media),
-            Self::ProfileSocial => matches!(
-                t,
-                PluginTag::Activity
-                    | PluginTag::Friends
-                    | PluginTag::Fun
-                    | PluginTag::Notifications
-            ),
-            Self::UtilityPrivacy => matches!(
-                t,
-                PluginTag::Utility
-                    | PluginTag::Privacy
-                    | PluginTag::Shortcuts
-                    | PluginTag::Console
-                    | PluginTag::Developers
-            ),
-        })
+            Self::Chat => tags.iter().any(|t| {
+                matches!(
+                    t,
+                    PluginTag::Chat | PluginTag::Emotes | PluginTag::Reactions | PluginTag::Commands
+                )
+            }),
+            Self::Ui => tags.iter().any(|t| {
+                matches!(
+                    t,
+                    PluginTag::Appearance
+                        | PluginTag::Customisation
+                        | PluginTag::Organisation
+                        | PluginTag::Accessibility
+                        | PluginTag::Servers
+                        | PluginTag::Roles
+                )
+            }),
+            Self::VoiceMedia => tags.iter().any(|t| matches!(t, PluginTag::Voice | PluginTag::Media)),
+            Self::ProfileSocial => tags.iter().any(|t| {
+                matches!(
+                    t,
+                    PluginTag::Activity
+                        | PluginTag::Friends
+                        | PluginTag::Fun
+                        | PluginTag::Notifications
+                )
+            }),
+            Self::UtilityPrivacy => tags.iter().any(|t| {
+                matches!(
+                    t,
+                    PluginTag::Utility
+                        | PluginTag::Privacy
+                        | PluginTag::Shortcuts
+                        | PluginTag::Console
+                        | PluginTag::Developers
+                )
+            }),
+        }
     }
 }
 
@@ -914,7 +919,10 @@ impl Root {
         let mods = &mut self.settings_extra.mods;
         let mut next_shown =
             filter_plugins(&state, &query, mods.status, &mods.selected_tags, is_plugin_new);
-        next_shown.retain(|def| mods.category.matches(def.id));
+        if mods.category != PluginCategory::All {
+            let cat = mods.category;
+            next_shown.retain(|def| cat.matches(def.id));
+        }
         let tags_had_chips = !mods.cached_tags.is_empty();
         let tags_have_chips = !mods.selected_tags.is_empty();
         let filter_changed = mods.list.is_none()
