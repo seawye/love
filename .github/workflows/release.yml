@@ -10,7 +10,11 @@ on:
       tag:
         description: "Release tag (e.g. v0.6.1)"
         type: string
-        default: "v0.6.0"
+        default: "v0.6.1"
+      notes:
+        description: "Описание релиза на русском (пусто = из CHANGELOG.md)"
+        type: string
+        default: ""
   push:
     tags:
       - "v*"
@@ -28,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -148,10 +154,73 @@ jobs:
           name: love-setup-windows
           path: dist/love-setup.exe
 
+      - name: Generate Russian release notes
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        shell: pwsh
+        env:
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}".Trim()
+          $manualNotes = if ($env:INPUT_NOTES) { $env:INPUT_NOTES.Trim() } else { "" }
+          $outPath = "$env:RUNNER_TEMP\release_notes.md"
+          $body = ""
+
+          if (-not [string]::IsNullOrWhiteSpace($manualNotes)) {
+            $body = $manualNotes
+          } elseif (Test-Path "${{ github.workspace }}\CHANGELOG.md") {
+            $changelog = [System.IO.File]::ReadAllText("${{ github.workspace }}\CHANGELOG.md", [System.Text.UTF8Encoding]::new($false))
+            $escapedTag = [regex]::Escape($tag)
+            $pattern = "(?ms)^##\s+$escapedTag\b[^\r\n]*\r?\n(.*?)(?=^##\s+|\z)"
+            $m = [regex]::Match($changelog, $pattern)
+            if ($m.Success) {
+              $body = $m.Groups[1].Value.Trim() -replace '(?m)^---\s*$', ''
+              $body = $body.Trim()
+            }
+          }
+
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            $prevTag = (git tag --sort=-creatordate | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+            $range = if ($prevTag) { "$prevTag..HEAD" } else { "HEAD" }
+            $commits = @(git log $range --no-merges --pretty=format:"%s" 2>$null)
+            $added = New-Object System.Collections.Generic.List[string]
+            $fixed = New-Object System.Collections.Generic.List[string]
+            $removed = New-Object System.Collections.Generic.List[string]
+            $other = New-Object System.Collections.Generic.List[string]
+
+            foreach ($c in $commits) {
+              if ([string]::IsNullOrWhiteSpace($c)) { continue }
+              if ($c -match '^(feat|add)(\([^)]*\))?:\s*(.+)$') {
+                $added.Add("- $($Matches[3])")
+              } elseif ($c -match '^(fix|perf|refactor)(\([^)]*\))?:\s*(.+)$') {
+                $fixed.Add("- $($Matches[3])")
+              } elseif ($c -match '^(remove|del|delete)(\([^)]*\))?:\s*(.+)$') {
+                $removed.Add("- $($Matches[3])")
+              } else {
+                $other.Add("- $c")
+              }
+            }
+
+            $sections = New-Object System.Collections.Generic.List[string]
+            if ($added.Count -gt 0) { $sections.Add("### ✨ Добавлено`n" + ($added -join "`n")) }
+            if ($fixed.Count -gt 0) { $sections.Add("### 🛠 Изменено и исправлено`n" + ($fixed -join "`n")) }
+            if ($removed.Count -gt 0) { $sections.Add("### 🗑 Удалено`n" + ($removed -join "`n")) }
+            if ($other.Count -gt 0) { $sections.Add("### ⚙️ Прочие изменения`n" + ($other -join "`n")) }
+            if ($sections.Count -eq 0) {
+              $sections.Add("### ⚙️ Обновление сборки`n- Свежая сборка Love $tag.")
+            }
+            $body = $sections -join "`n`n"
+          }
+
+          $footer = "`n`n---`n📦 **Установка и обновление:** скачайте ``love-setup.exe`` ниже или обновитесь прямо в клиенте в 1 клик (**Настройки → Обновления**)."
+          [System.IO.File]::WriteAllText($outPath, ($body + $footer), [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Generated Russian release notes for $tag ($($body.Length) chars)."
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
           name: Love ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+          body_path: ${{ runner.temp }}/release_notes.md
           files: dist/love-setup.exe
