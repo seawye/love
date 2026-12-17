@@ -196,6 +196,36 @@ const ENTRIES: [&[(Entry, &str, &str)]; 4] = [
 /// The menu's top edge in the window (`design/dom/menus/guild-header-darker-cozy.json`).
 const MENU_TOP: f32 = 86.;
 
+fn guild_menu_label(label: &'static str) -> &'static str {
+    let tr = dc_intl::tr(label);
+    if tr != label || dc_intl::locale() != "ru" {
+        return tr;
+    }
+    match label {
+        "Server Boost" => "Буст сервера",
+        "Invite to Server" => "Пригласить на сервер",
+        "Server Settings" => "Настройки сервера",
+        "Create Channel" => "Создать канал",
+        "Create Category" => "Создать категорию",
+        "Create Event" => "Создать мероприятие",
+        "Active Threads" => "Активные ветки",
+        "App Directory" => "Каталог приложений",
+        "Show All Channels" => "Показать все каналы",
+        "Linked Roles" => "Связанные роли",
+        "Friends in Server" => "Друзья на сервере",
+        "Notification Settings" => "Параметры уведомлений",
+        "Privacy Settings" => "Настройки конфиденциальности",
+        "Edit Per-server Profile" => "Настр. профиль сервера",
+        "Hide Muted Channels" => "Скрыть заглушённые каналы",
+        "Leave Server" => "Покинуть сервер",
+        "Report Raid" => "Сообщить о рейде",
+        "View Permissions" => "Права доступа",
+        "Server Info" => "Информация о сервере",
+        "Apply NewGuildSettings" => "Применить настройки сервера",
+        _ => tr,
+    }
+}
+
 impl Root {
     pub(super) fn toggle_guild_menu(&mut self, cx: &mut Context<Self>) {
         let opening = !self.guild_menu;
@@ -436,7 +466,7 @@ impl Root {
                 } else if entry == Entry::SecurityActions {
                     (*name, dc_intl::t("EPlEdu"))
                 } else {
-                    (*name, *label)
+                    (*name, guild_menu_label(label))
                 };
                 let danger = matches!(
                     entry,

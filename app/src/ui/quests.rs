@@ -273,10 +273,11 @@ impl State {
 
 /// The text of the Filters button (`CEfkXl`): the count shows once something is chosen.
 fn filters_label(selected: usize) -> String {
+    let base = if dc_intl::locale() == "ru" { "Фильтры" } else { "Filters" };
     if selected == 0 {
-        "Filters".to_owned()
+        base.to_owned()
     } else {
-        format!("Filters: {selected}")
+        format!("{base}: {selected}")
     }
 }
 
@@ -2822,10 +2823,15 @@ impl Root {
                     // `.tabs_fgRQ5j`: "All Quests" ends at 529.8 and "Claimed Quests" starts at 561.8.
                     .gap(px(32.))
                     .h(px(48.))
-                    .child(tab("quests-tab-all", "All Quests", Tab::All, cx))
+                    .child(tab(
+                        "quests-tab-all",
+                        if dc_intl::locale() == "ru" { "Все задания" } else { "All Quests" },
+                        Tab::All,
+                        cx,
+                    ))
                     .child(tab(
                         "quests-tab-claimed",
-                        "Claimed Quests",
+                        if dc_intl::locale() == "ru" { "Полученные задания" } else { "Claimed Quests" },
                         Tab::Claimed,
                         cx,
                     )),
@@ -2895,12 +2901,17 @@ impl Root {
                     .items_center()
                     .justify_between()
                     .gap(px(16.))
-                    .child(text(20., 24., 500., "--text-strong").child("Available Quests"))
+                    .child(text(20., 24., 500., "--text-strong").child(
+                        if dc_intl::locale() == "ru" { "Доступные задания" } else { "Available Quests" },
+                    ))
                     .child(controls),
             )
             .when(empty, |this| {
+                let ru = dc_intl::locale() == "ru";
                 let title = if filtered {
-                    "There is nothing to see here"
+                    if ru { "Здесь ничего нет" } else { "There is nothing to see here" }
+                } else if ru {
+                    "Сейчас для вас нет доступных заданий"
                 } else {
                     "Sorry adventurer, there are no Quests for you right now"
                 };
@@ -2924,7 +2935,11 @@ impl Root {
                                 .flex()
                                 .flex_wrap()
                                 .justify_center()
-                                .child("No results found.\u{a0}")
+                                .child(if dc_intl::locale() == "ru" {
+                                    "Ничего не найдено.\u{a0}"
+                                } else {
+                                    "No results found.\u{a0}"
+                                })
                                 .child(
                                     div()
                                         .id("quests-clear-filters")
@@ -2935,12 +2950,18 @@ impl Root {
                                             this.quests.filters.clear();
                                             cx.notify();
                                         }))
-                                        .child("See all Quests"),
+                                        .child(if dc_intl::locale() == "ru" {
+                                            "Показать все задания"
+                                        } else {
+                                            "See all Quests"
+                                        }),
                                 )
                         } else {
-                            text(16., 20., 400., "--text-subtle").child(
-                                "We couldn't find any Quests that are a good fit for you. Some Quests are only available in certain regions or to users of certain ages. Try checking back later!",
-                            )
+                            text(16., 20., 400., "--text-subtle").child(if dc_intl::locale() == "ru" {
+                                "Подходящих заданий пока нет. Некоторые задания доступны только в определённых регионах. Загляните позже!"
+                            } else {
+                                "We couldn't find any Quests that are a good fit for you. Some Quests are only available in certain regions or to users of certain ages. Try checking back later!"
+                            })
                         }),
                 )
             })

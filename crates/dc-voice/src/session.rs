@@ -63,27 +63,17 @@ pub(crate) type Socket = WebSocketStream<dc_http::Upgraded>;
 
 /// Time a sole member gives the roster announcement before waiting for a peer (Serein).
 pub(crate) const PEER_GRACE: Duration = Duration::from_millis(500);
-/// HELLO timeout of the pinned build (`tools/voice-notes.md`).
-pub(crate) const HELLO_TIMEOUT: Duration = Duration::from_secs(20);
-/// Serein's bound for reaching a secured call, and for recovering one after a change.
-pub(crate) const NEGOTIATION: Duration = Duration::from_secs(90);
-pub(crate) const RENEGOTIATION: Duration = Duration::from_secs(30);
-/// Sustained UDP send outage before attempting socket rebind / failing (`921747.js`: UDP is lossy
-/// and transient routing/Wi-Fi blips must never drop an active call).
-const UDP_OUTAGE: Duration = Duration::from_secs(30);
-/// Minimum consecutive UDP send errors across [`UDP_OUTAGE`] so two isolated 5 s keepalives never kill a call.
+pub(crate) const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const NEGOTIATION: Duration = Duration::from_secs(22);
+pub(crate) const RENEGOTIATION: Duration = Duration::from_secs(15);
+const UDP_OUTAGE: Duration = Duration::from_secs(20);
 const UDP_MIN_FAILURES: u32 = 10;
 pub(crate) const UDP_KEEPALIVE: Duration = Duration::from_secs(5);
-pub(crate) const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
-/// Interval between UDP IP discovery retransmissions so a single lost packet never hangs discovery.
+pub(crate) const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(7);
 pub(crate) const DISCOVERY_RETRY: Duration = Duration::from_millis(400);
-/// `RTCControlSocket` (`921747.js` `class eJ`): `backoff.fails > 3` allows 4 consecutive resume attempts.
 pub(crate) const MAX_RESUMES: u8 = 4;
-/// `RTCControlSocket` (`921747.js` `e$ = 1 minute`): maximum elapsed time since last healthy ACK for resume.
 pub(crate) const RESUME_WINDOW: Duration = Duration::from_secs(60);
-/// `reconnectInterval = 6e4` of module 31595, the transport option the official client hands its media engine (and
-/// never changes): with no datagram received for this long, the UDP socket is rebound (`fastUdpReconnect`).
-pub(crate) const UDP_RECONNECT_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const UDP_RECONNECT_INTERVAL: Duration = Duration::from_secs(25);
 
 /// What the heartbeat timer does at a wake (`startHeartbeater` and `expeditedHeartbeat` of module 921747).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -457,13 +447,14 @@ pub(crate) async fn open_with_stages(
 
     let dns_start = Instant::now();
     let addrs: Vec<SocketAddr> = match timeout(
-        Duration::from_secs(10),
+        Duration::from_secs(6),
         tokio::net::lookup_host((host.as_str(), port)),
     )
     .await
     {
         Ok(Ok(iter)) => {
-            let list: Vec<_> = iter.collect();
+            let mut list: Vec<_> = iter.collect();
+            list.sort_by_key(|addr| addr.is_ipv6());
             let elapsed_ms = dns_start.elapsed().as_millis() as u64;
             if list.is_empty() {
                 log_ws_stage_err(kind, "dns", &host, port, elapsed_ms, "empty");
@@ -506,7 +497,7 @@ pub(crate) async fn open_with_stages(
     // the addresses looked up above. The negotiated TLS version is not exposed by that connection.
     let tls_start = Instant::now();
     let ws = match timeout(
-        Duration::from_secs(22),
+        Duration::from_secs(10),
         dc_http::chromium::websocket_to(
             url,
             (&host, &addrs),

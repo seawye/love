@@ -31,6 +31,79 @@ const FIRST_SEEN_STORAGE_KEY: &str = "plugin-first-seen";
 const NEW_PLUGIN_WINDOW_SECS: u64 = 60 * 60 * 24 * 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PluginCategory {
+    #[default]
+    All,
+    Chat,
+    Ui,
+    VoiceMedia,
+    ProfileSocial,
+    UtilityPrivacy,
+}
+
+impl PluginCategory {
+    const ALL: &'static [Self] = &[
+        Self::All,
+        Self::Chat,
+        Self::Ui,
+        Self::VoiceMedia,
+        Self::ProfileSocial,
+        Self::UtilityPrivacy,
+    ];
+
+    fn label(self) -> &'static str {
+        let ru = dc_intl::locale() == "ru";
+        match self {
+            Self::All => if ru { "Все" } else { "All" },
+            Self::Chat => if ru { "Чат" } else { "Chat" },
+            Self::Ui => if ru { "Интерфейс" } else { "Interface" },
+            Self::VoiceMedia => if ru { "Голос и медиа" } else { "Voice & Media" },
+            Self::ProfileSocial => if ru { "Профиль" } else { "Profile" },
+            Self::UtilityPrivacy => if ru { "Утилиты" } else { "Utilities" },
+        }
+    }
+
+    fn matches(self, id: &str) -> bool {
+        if self == Self::All {
+            return true;
+        }
+        let tags = plugins::tags_for(id);
+        tags.iter().any(|t| match self {
+            Self::All => true,
+            Self::Chat => matches!(
+                t,
+                PluginTag::Chat | PluginTag::Emotes | PluginTag::Reactions | PluginTag::Commands
+            ),
+            Self::Ui => matches!(
+                t,
+                PluginTag::Appearance
+                    | PluginTag::Customisation
+                    | PluginTag::Organisation
+                    | PluginTag::Accessibility
+                    | PluginTag::Servers
+                    | PluginTag::Roles
+            ),
+            Self::VoiceMedia => matches!(t, PluginTag::Voice | PluginTag::Media),
+            Self::ProfileSocial => matches!(
+                t,
+                PluginTag::Activity
+                    | PluginTag::Friends
+                    | PluginTag::Fun
+                    | PluginTag::Notifications
+            ),
+            Self::UtilityPrivacy => matches!(
+                t,
+                PluginTag::Utility
+                    | PluginTag::Privacy
+                    | PluginTag::Shortcuts
+                    | PluginTag::Console
+                    | PluginTag::Developers
+            ),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum StatusFilter {
     #[default]
     All,
@@ -131,27 +204,28 @@ fn plugin_item_heights(
     shown: &[&'static Def],
     expanded: &HashSet<&'static str>,
     master_on: bool,
-    has_selected_tags: bool,
+    _has_selected_tags: bool,
 ) -> Vec<f32> {
-    let header_h = 64.
-        + if master_on { 0. } else { 78. }
-        + 40.
-        + 8.
-        + 40.
-        + if has_selected_tags { 34. } else { 0. }
-        + 24.;
-    let mut heights = Vec::with_capacity(1 + shown.len().max(1));
+    let header_h = 64. + if master_on { 0. } else { 78. } + 40. + 10. + 38. + 10. + 34. + 16.;
+    let row_count = shown.len().div_ceil(2);
+    let mut heights = Vec::with_capacity(1 + row_count.max(1));
     heights.push(header_h);
     if shown.is_empty() {
         heights.push(90.);
         return heights;
     }
-    for (idx, def) in shown.iter().enumerate() {
+    for (row_idx, pair) in shown.chunks(2).enumerate() {
         let mut h = CARD_HEIGHT_HINT;
-        if expanded.contains(def.id) {
-            h += 24. + def.settings.len().max(1) as f32 * 76.;
+        for def in pair {
+            let mut card_h = CARD_HEIGHT_HINT;
+            if expanded.contains(def.id) {
+                card_h += 24. + def.settings.len().max(1) as f32 * 76.;
+            }
+            if card_h > h {
+                h = card_h;
+            }
         }
-        if idx + 1 == shown.len() {
+        if row_idx + 1 == row_count {
             h += 57.;
         }
         heights.push(h);
@@ -169,6 +243,7 @@ pub(in crate::ui) struct State {
     tag_search: Option<gpui::Entity<crate::editor::Editor>>,
     tag_search_sub: Option<gpui::Subscription>,
     status: StatusFilter,
+    category: PluginCategory,
     selected_tags: Vec<PluginTag>,
     open_filter: Option<FilterDropdown>,
     tag_list_scroll: ScrollHandle,
@@ -177,6 +252,7 @@ pub(in crate::ui) struct State {
     /// Cached filtered plugin list for the current filters.
     cached_query: String,
     cached_status: StatusFilter,
+    cached_category: PluginCategory,
     cached_tags: Vec<PluginTag>,
     cached_shown: Vec<&'static Def>,
     cached_master: Option<bool>,
@@ -621,7 +697,7 @@ impl Root {
                 auto_quests_switch,
             ),
             row(
-                "История сообщений (AyuGram)",
+                "История сообщений",
                 "Локально сохраняет удалённые и отредактированные сообщения, удалённые вложения и подсветку правок прямо в чате.",
                 msg_logger_switch,
             ),
@@ -630,37 +706,8 @@ impl Root {
                 "Запись и отправка голосовых прямо с компьютера (ПКМ по кнопке вложений) + фоновый мини-плеер при переключении чатов.",
                 voice_msgs_switch,
             ),
-            row(
-                "Включить плагины",
-                "Выключение отключает сразу все плагины. При повторном включении настройки каждого плагина сохраняются.",
-                master,
-            ),
-            row(
-                format!(
-                    "Включено плагинов: {} из {}",
-                    state.enabled_count(),
-                    plugins::DEFS.len()
-                ),
-                if state.master {
-                    "Включайте плагины и меняйте их параметры на вкладке «Плагины»."
-                } else {
-                    "Плагины отключены и не работают, пока главный переключатель выключен."
-                },
-                pressable("mods-open-plugins", "Плагины", ButtonKind::Secondary).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.settings_nav_clicked(super::Page::Plugins, "plugins");
-                        cx.notify();
-                    }),
-                ),
-            ),
         ];
-        if kept > 0 {
-            overview.push(row(
-                format!("Импортировано неподдерживаемых плагинов: {kept}"),
-                "Они были включены в резервной копии. Их настройки сохранены.",
-                div(),
-            ));
-        }
+        let _ = (master, kept);
         let field_box = |ed: &Option<gpui::Entity<crate::editor::Editor>>| {
             div()
                 .w(px(320.))
@@ -821,21 +868,13 @@ impl Root {
                 .children(couple_rows)
                 .into_any_element(),
             divider(),
-            heading("Love и плагины"),
+            heading("Основные функции"),
             div()
                 .flex()
                 .flex_col()
                 .gap(px(24.))
                 .children(overview)
                 .into_any_element(),
-            divider(),
-            heading("Версия протокола Discord"),
-            subtle(format!(
-                "Активная версия протокола Discord: {} (build {}). При каждом запуске Love автоматически проверяет свежий build_number Discord, не затрагивая ваши настройки и изменения.",
-                dc_proto::pin::client_version(),
-                dc_proto::pin::client_build_number(),
-            ))
-            .into_any_element(),
         ]
     }
 
@@ -860,7 +899,8 @@ impl Root {
             .iter()
             .position(|def| def.id == id)
         {
-            list.remeasure_items((pos + 1)..(pos + 2));
+            let row = pos / 2;
+            list.remeasure_items((row + 1)..(row + 2));
         }
     }
 
@@ -872,12 +912,15 @@ impl Root {
         let query = self.plugin_query(cx);
         let tag_query = self.plugin_tag_query(cx);
         let mods = &mut self.settings_extra.mods;
-        let next_shown = filter_plugins(&state, &query, mods.status, &mods.selected_tags, is_plugin_new);
+        let mut next_shown =
+            filter_plugins(&state, &query, mods.status, &mods.selected_tags, is_plugin_new);
+        next_shown.retain(|def| mods.category.matches(def.id));
         let tags_had_chips = !mods.cached_tags.is_empty();
         let tags_have_chips = !mods.selected_tags.is_empty();
         let filter_changed = mods.list.is_none()
             || mods.cached_query != query
             || mods.cached_status != mods.status
+            || mods.cached_category != mods.category
             || mods.cached_tags != mods.selected_tags;
         let list_changed = filter_changed
             || mods.cached_shown.len() != next_shown.len()
@@ -891,12 +934,14 @@ impl Root {
             mods.cached_shown = next_shown;
             mods.cached_query = query;
             mods.cached_status = mods.status;
+            mods.cached_category = mods.category;
             mods.cached_tags = mods.selected_tags.clone();
             mods.cached_master = Some(state.master);
             mods.cached_rev = rev;
-            let count = 1 + mods.cached_shown.len().max(1);
+            let row_count = mods.cached_shown.len().div_ceil(2);
+            let count = 1 + row_count.max(1);
             let mut list = ListState::new(count, ListAlignment::Top, px(400.));
-            if mods.cached_shown.len() <= MEASURE_ALL_LIMIT {
+            if row_count <= MEASURE_ALL_LIMIT {
                 list = list.measure_all();
             } else {
                 list = list.with_uniform_item_height(px(CARD_HEIGHT_HINT));
@@ -922,7 +967,8 @@ impl Root {
                 if let Some(existing) = &mods.list {
                     for &id in &mods.expanded {
                         if let Some(pos) = mods.cached_shown.iter().position(|def| def.id == id) {
-                            existing.remeasure_items((pos + 1)..(pos + 2));
+                            let row = pos / 2;
+                            existing.remeasure_items((row + 1)..(row + 2));
                         }
                     }
                 }
@@ -935,7 +981,8 @@ impl Root {
         let list_state = mods.list.clone().expect("plugins list initialized");
         let list_for_bar = list_state.clone();
         let shown_len = mods.cached_shown.len();
-        let (known_total, scroll_to_px) = if shown_len > MEASURE_ALL_LIMIT {
+        let row_count = shown_len.div_ceil(2);
+        let (known_total, scroll_to_px) = if row_count > MEASURE_ALL_LIMIT {
             let heights = plugin_item_heights(
                 &mods.cached_shown,
                 &mods.expanded,
@@ -978,7 +1025,7 @@ impl Root {
                             div()
                                 .w_full()
                                 .min_w(px(300.))
-                                .max_w(px(728.))
+                                .max_w(px(900.))
                                 .ml(px(nudge))
                                 .px(px(16.))
                                 .overflow_x_hidden()
@@ -1202,71 +1249,104 @@ impl Root {
                             }
                             cx.notify();
                         }));
+                    let active_cat = this.settings_extra.mods.category;
+                    let active_status = this.settings_extra.mods.status;
+                    let _ = (status_open, tags_open, status_trigger, tags_trigger);
+                    let cat_pills = PluginCategory::ALL.iter().copied().map(|cat| {
+                        let is_active = active_cat == cat;
+                        div()
+                            .id(SharedString::from(format!("plugin-cat-{cat:?}")))
+                            .cursor_pointer()
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(if is_active {
+                                color("--background-brand")
+                            } else {
+                                color("--border-subtle")
+                            })
+                            .bg(if is_active {
+                                color("--background-brand")
+                            } else {
+                                color("--background-mod-subtle")
+                            })
+                            .hover(|s| {
+                                if is_active {
+                                    s
+                                } else {
+                                    s.bg(color("--background-mod-normal"))
+                                }
+                            })
+                            .text_size(px(13.))
+                            .font_weight(FontWeight(500.))
+                            .text_color(if is_active {
+                                gpui::rgb(0xFFFFFF)
+                            } else {
+                                color("--text-strong")
+                            })
+                            .child(cat.label())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.settings_extra.mods.category = cat;
+                                this.settings_extra.mods.selected_tags.clear();
+                                this.plugins_scroll_to_top();
+                                cx.notify();
+                            }))
+                    });
                     header.push(
                         div()
-                            .mb(px(if tag_count > 0 { 8. } else { 16. }))
+                            .mb(px(10.))
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().flex_1().min_w(px(0.)).child(status_trigger))
-                            .child(tags_trigger)
+                            .children(cat_pills)
                             .into_any_element(),
                     );
-                    if !this.settings_extra.mods.selected_tags.is_empty() {
-                        let selected = this.settings_extra.mods.selected_tags.clone();
-                        header.push(
-                            div()
-                                .mb(px(16.))
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(6.))
-                                .children(selected.iter().copied().map(|tag| {
-                                    div()
-                                        .id(SharedString::from(format!(
-                                            "plugin-tag-chip-{}",
-                                            tag.label()
-                                        )))
-                                        .h(px(24.))
-                                        .px(px(8.))
-                                        .rounded(px(6.))
-                                        .bg(color("--background-mod-normal"))
-                                        .hover(|s| s.bg(color("--background-mod-strong")))
-                                        .cursor_pointer()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(4.))
-                                        .text_size(px(12.))
-                                        .text_color(color("--text-strong"))
-                                        .child(tag.label())
-                                        .child(mask_icon("settings_close", 10., "--text-muted"))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.toggle_plugin_tag(tag, cx);
-                                        }))
-                                }))
-                                .when(selected.len() > 1, |row| {
-                                    row.child(
-                                        div()
-                                            .id("plugin-tags-chip-clear-all")
-                                            .h(px(24.))
-                                            .px(px(8.))
-                                            .rounded(px(6.))
-                                            .cursor_pointer()
-                                            .flex()
-                                            .items_center()
-                                            .text_size(px(12.))
-                                            .text_color(color("--text-muted"))
-                                            .hover(|s| s.text_color(color("--text-strong")))
-                                            .child("Clear")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.settings_extra.mods.selected_tags.clear();
-                                                cx.notify();
-                                            })),
-                                    )
-                                })
-                                .into_any_element(),
-                        );
-                    }
+                    let ru = dc_intl::locale() == "ru";
+                    let status_choices: &[(StatusFilter, &str)] = &[
+                        (StatusFilter::All, if ru { "Все" } else { "All" }),
+                        (StatusFilter::Enabled, if ru { "Включённые" } else { "Enabled" }),
+                        (StatusFilter::Favorites, if ru { "Избранные" } else { "Favorites" }),
+                        (StatusFilter::Disabled, if ru { "Выключенные" } else { "Disabled" }),
+                    ];
+                    header.push(
+                        div()
+                            .mb(px(16.))
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.))
+                            .children(status_choices.iter().copied().map(|(st, lbl)| {
+                                let is_active = active_status == st;
+                                div()
+                                    .id(SharedString::from(format!("plugin-st-{st:?}")))
+                                    .cursor_pointer()
+                                    .px(px(10.))
+                                    .py(px(4.))
+                                    .rounded(px(6.))
+                                    .bg(if is_active {
+                                        color("--background-mod-strong")
+                                    } else {
+                                        color("--background-mod-subtle")
+                                    })
+                                    .hover(|s| s.bg(color("--background-mod-normal")))
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight(500.))
+                                    .text_color(if is_active {
+                                        color("--text-strong")
+                                    } else {
+                                        color("--text-muted")
+                                    })
+                                    .child(lbl)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.settings_extra.mods.status = st;
+                                        this.plugins_scroll_to_top();
+                                        cx.notify();
+                                    }))
+                            }))
+                            .into_any_element(),
+                    );
                     centered(
                         div()
                             .pt(px(64.))
@@ -1280,19 +1360,50 @@ impl Root {
                     centered(
                         div()
                             .pb(px(65.))
-                            .child(subtle("Ни один плагин не подходит под запрос."))
-                            .into_any_element(),
-                    )
-                } else if let Some(&def) = this.settings_extra.mods.cached_shown.get(index - 1) {
-                    let is_last = index == shown_len;
-                    centered(
-                        div()
-                            .pb(px(if is_last { 65. } else { 8. }))
-                            .child(this.plugin_card(def, &state, cx))
+                            .child(subtle(if dc_intl::locale() == "ru" {
+                                "Ни один плагин не подходит под запрос."
+                            } else {
+                                "No plugins match your filter."
+                            }))
                             .into_any_element(),
                     )
                 } else {
-                    div().into_any_element()
+                    let row_idx = index - 1;
+                    let left_def = this.settings_extra.mods.cached_shown.get(row_idx * 2).copied();
+                    let right_def = this
+                        .settings_extra
+                        .mods
+                        .cached_shown
+                        .get(row_idx * 2 + 1)
+                        .copied();
+                    if let Some(left) = left_def {
+                        let is_last = row_idx + 1 == row_count;
+                        let right_el = match right_def {
+                            Some(right) => div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(this.plugin_card(right, &state, cx))
+                                .into_any_element(),
+                            None => div().flex_1().min_w(px(0.)).into_any_element(),
+                        };
+                        centered(
+                            div()
+                                .pb(px(if is_last { 65. } else { 12. }))
+                                .flex()
+                                .items_start()
+                                .gap(px(12.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .child(this.plugin_card(left, &state, cx)),
+                                )
+                                .child(right_el)
+                                .into_any_element(),
+                        )
+                    } else {
+                        div().into_any_element()
+                    }
                 };
                 motion::leave_view();
                 item

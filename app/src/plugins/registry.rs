@@ -7586,7 +7586,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "MessageLogger",
-        name: "История сообщений (AyuGram)",
+        name: "История сообщений",
         description: "Локально сохраняет удалённые и отредактированные сообщения, вложения и историю правок.",
         origin: Origin::Vencord,
         source: "src/plugins/messageLogger/index.tsx",

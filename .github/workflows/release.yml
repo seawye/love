@@ -10,7 +10,7 @@ on:
       tag:
         description: "Release tag (e.g. v0.6.1)"
         type: string
-        default: "v0.6.1"
+        default: "v0.6.2"
       notes:
         description: "Описание релиза на русском (пусто = из CHANGELOG.md)"
         type: string

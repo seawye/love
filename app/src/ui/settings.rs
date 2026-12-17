@@ -258,9 +258,6 @@ const LOVE_SECTION: (Option<&str>, &[Entry]) = (
         entry(Page::Mods, "Love", "mods"),
         entry(Page::Plugins, "Плагины", "plugins"),
         entry(Page::Themes, "Темы", "appearance"),
-        entry(Page::Backup, "Резервные копии", "backup"),
-        entry(Page::Updates, "Обновления", "updates"),
-        entry(Page::ReportBug, "Логи и диагностика", "report_bug"),
     ],
 );
 

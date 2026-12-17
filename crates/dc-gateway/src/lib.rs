@@ -31,12 +31,8 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{self, Message};
 use tracing::{debug, info, warn};
 
-/// `tu` in module 868: the `helloTimeout` set as `_connect` begins, so it covers the socket's connect and OP_HELLO.
-const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
-/// The most the socket's TCP connect and TLS handshake may take, as the HTTP client's connect timeout: a connect that
-/// hangs (one routed to a dead address) is given up and tried again on a new one, with a new name lookup, after the
-/// backoff, instead of holding the start until the HELLO deadline.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 /// `t_` in module 868: past this since the last ack, a session is not worth resuming.
 const RESUME_WINDOW: Duration = Duration::from_secs(180);
 const AUTHENTICATION_FAILED: u16 = 4004;
@@ -200,7 +196,7 @@ pub fn spawn(
         config,
         events: event_tx,
         commands: command_rx,
-        backoff: Backoff::new(Duration::from_secs(1), Duration::from_secs(60)),
+        backoff: Backoff::new(Duration::from_secs(1), Duration::from_secs(10)),
         seq: 0,
         session_id: None,
         resume_url: None,
