@@ -200,6 +200,8 @@ pub(in crate::ui) struct State {
     couple_quotes: Option<gpui::Entity<crate::editor::Editor>>,
     /// Custom GitHub repository / feed URL input on the Updates page.
     pub(super) update_feed: Option<gpui::Entity<crate::editor::Editor>>,
+    /// Optional GitHub Personal Access Token for private release repos.
+    pub(super) update_token: Option<gpui::Entity<crate::editor::Editor>>,
     pub(super) couple_subs: Vec<gpui::Subscription>,
 }
 
@@ -560,12 +562,12 @@ impl Root {
                         "allowChangingDangerousSettings",
                         &serde_json::json!(on),
                     );
-                    state.set_value("Questify", "autoEnrollQuests", &serde_json::json!(on));
+                    state.set_value("Questify", "autoEnrollQuests", &serde_json::json!(false));
                     state.set_value("Questify", "autoCompleteQuests", &serde_json::json!(on));
                     state.set_value(
                         "Questify",
                         "autoCompleteQuestsSimultaneously",
-                        &serde_json::json!(on),
+                        &serde_json::json!(false),
                     );
                     state.set_value(
                         "Questify",
@@ -575,7 +577,7 @@ impl Root {
                     state.set_value(
                         "Questify",
                         "completeVideoQuestsQuicker",
-                        &serde_json::json!(on),
+                        &serde_json::json!(false),
                     );
                 });
                 this.refresh_notification_badge();

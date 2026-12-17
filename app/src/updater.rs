@@ -436,14 +436,22 @@ impl Manifest {
                 .context("the setup file's digest is not SHA-256")?,
         )?;
         let address = |asset: &serde_json::Value| -> Result<Url> {
+            let prefer_api = feed.host_str().is_some_and(|h| h.eq_ignore_ascii_case("api.github.com"))
+                && configured_token().is_some();
+            let raw_url = if prefer_api {
+                asset
+                    .get("url")
+                    .and_then(serde_json::Value::as_str)
+                    .or_else(|| asset.get("browser_download_url").and_then(serde_json::Value::as_str))
+            } else {
+                asset
+                    .get("browser_download_url")
+                    .and_then(serde_json::Value::as_str)
+            }
+            .context("the setup file has no browser_download_url")?
+            .trim();
             let url = feed
-                .join(
-                    asset
-                        .get("browser_download_url")
-                        .and_then(serde_json::Value::as_str)
-                        .context("the setup file has no browser_download_url")?
-                        .trim(),
-                )
+                .join(raw_url)
                 .context("the setup address is not a URL")?;
             if !policy.scheme_allowed(&url) {
                 bail!("the setup file must be fetched over https");
@@ -579,10 +587,14 @@ pub async fn check_offer(
         .ok()
         .and_then(|last| last.clone())
         .filter(|(url, _, _)| url == feed);
-    let mut request = client
-        .get(feed.clone())
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28");
+    let mut request = github_auth(
+        client
+            .get(feed.clone())
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28"),
+        feed,
+        false,
+    );
     if let Some((_, etag, _)) = &cached {
         request = request.header("If-None-Match", etag.as_str());
     }
@@ -742,7 +754,7 @@ async fn fetch_single(
     have: u64,
     progress: &dyn Fn(u64, u64),
 ) -> Result<(), Fetch> {
-    let mut request = client.get(manifest.url.clone());
+    let mut request = github_auth(client.get(manifest.url.clone()), &manifest.url, true);
     if have > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
@@ -841,12 +853,15 @@ async fn fetch_range_chunk(
     for attempt in 0..CHUNK_RETRIES {
         let response = match initial.take() {
             Some(resp) => resp,
-            None => match ctx
-                .client
-                .get(ctx.url.clone())
-                .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
-                .send()
-                .await
+            None => match github_auth(
+                ctx.client
+                    .get(ctx.url.clone())
+                    .header(reqwest::header::RANGE, format!("bytes={start}-{end}")),
+                ctx.url,
+                true,
+            )
+            .send()
+            .await
             {
                 Ok(resp) => resp,
                 Err(error) => {
@@ -923,14 +938,16 @@ async fn fetch_parallel(
         let mut resp = None;
         let mut last_error: Option<anyhow::Error> = None;
         for attempt in 0..CHUNK_RETRIES {
-            match client
-                .get(manifest.url.clone())
-                .header(
+            match github_auth(
+                client.get(manifest.url.clone()).header(
                     reqwest::header::RANGE,
                     format!("bytes={first_start}-{first_end}"),
-                )
-                .send()
-                .await
+                ),
+                &manifest.url,
+                true,
+            )
+            .send()
+            .await
             {
                 Ok(r)
                     if r.status().is_server_error()
@@ -1405,6 +1422,29 @@ fn set_state(state: State) {
         *current = state;
     }
     notify_window();
+}
+
+/// Optional GitHub token for private release repositories (`LOVE_UPDATE_TOKEN` env or `update.token` storage key).
+pub fn configured_token() -> Option<String> {
+    std::env::var("LOVE_UPDATE_TOKEN")
+        .ok()
+        .or_else(|| {
+            crate::storage::get("update.token").and_then(|value| value.as_str().map(str::to_owned))
+        })
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
+fn github_auth(mut request: reqwest::RequestBuilder, url: &Url, binary: bool) -> reqwest::RequestBuilder {
+    if url.host_str().is_some_and(|h| h.eq_ignore_ascii_case("api.github.com"))
+        && let Some(token) = configured_token()
+    {
+        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
+        if binary {
+            request = request.header(reqwest::header::ACCEPT, "application/octet-stream");
+        }
+    }
+    request
 }
 
 /// The feed address in force: the environment, then the `update.feed` storage key, then the channel's feed.

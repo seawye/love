@@ -100,13 +100,13 @@ fn tag(text: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-/// "Last checked at 18:30" in local time.
+/// "Последняя проверка в 18:30" in local time.
 fn checked_at(seconds: u64) -> String {
     use chrono::TimeZone as _;
     chrono::Local
         .timestamp_opt(seconds as i64, 0)
         .single()
-        .map(|time| format!("Last checked at {}.", time.format("%H:%M")))
+        .map(|time| format!("Последняя проверка в {}.", time.format("%H:%M")))
         .unwrap_or_default()
 }
 
@@ -117,27 +117,27 @@ pub(crate) fn status_text(state: &State, status: &updater::Status) -> (String, S
         State::Ready { version } => {
             let desc = if let Some((done, total)) = status.progress {
                 format!(
-                    "Downloading newer version ({}% of {:.1} MB). Restart to install {version}.",
+                    "Загружается более новая версия ({}% из {:.1} МБ). Перезапустите для установки {version}.",
                     done.saturating_mul(100) / total.max(1),
                     total as f64 / 1_000_000.
                 )
             } else if status.checking {
-                "Checking for a newer update... Restart to install this version.".to_owned()
+                "Проверка более новых обновлений... Перезапустите для установки этой версии.".to_owned()
             } else if let Some(error) = &status.error {
-                format!("Restart to install it. Last check failed: {error}. {checked}")
+                format!("Перезапустите для установки. Последняя проверка не удалась: {error}. {checked}")
                     .trim()
                     .to_owned()
             } else if status.last_checked.is_some() {
-                format!("Restart to install it. Love opens again on its own. {checked}")
+                format!("Перезапустите для установки. Love откроется сам. {checked}")
             } else {
-                "Restart to install it. Love opens again on its own.".to_owned()
+                "Перезапустите для установки. Love откроется сам.".to_owned()
             };
-            (format!("Version {version} is ready"), desc)
+            (format!("Версия {version} готова к установке"), desc)
         }
         State::Downloading { version } => {
             let progress = status.progress.map_or(String::new(), |(done, total)| {
                 format!(
-                    " {}% of {:.1} MB.",
+                    " {}% из {:.1} МБ.",
                     done.saturating_mul(100) / total.max(1),
                     total as f64 / 1_000_000.
                 )
@@ -151,15 +151,18 @@ pub(crate) fn status_text(state: &State, status: &updater::Status) -> (String, S
         ),
         State::NotAvailable if status.not_installed => (
             "Автообновление отключено".to_owned(),
-            "Приватная сборка Love — сторонний сервер обновлений не подключён.".to_owned(),
+            "Клиент запущен не из установленной папки.".to_owned(),
         ),
         State::NotAvailable => match &status.error {
             Some(error) => (
-                "Автообновление отключено".to_owned(),
+                "Ошибка проверки обновлений".to_owned(),
                 format!("{error}. {checked}").trim().to_owned(),
             ),
             None if status.last_checked.is_some() => ("Установлена актуальная версия Love".to_owned(), checked),
-            None => ("Приватная сборка Love".to_owned(), "Сторонний репозиторий обновлений отключён.".to_owned()),
+            None => (
+                "Готово к проверке обновлений".to_owned(),
+                format!("Источник по умолчанию: {}", updater::repository()),
+            ),
         },
     }
 }
@@ -213,7 +216,7 @@ impl Root {
             let ed = cx.new(|cx| {
                 let mut e = crate::editor::Editor::new(super::search::field_style(), cx);
                 e.set_single_line(true);
-                e.set_placeholder_message("https://github.com/ваш-ник/ваш-репозиторий");
+                e.set_placeholder_message("https://github.com/namelapp/love");
                 e.set_text(&initial);
                 e
             });
@@ -223,6 +226,25 @@ impl Root {
                 cx.notify();
             });
             self.settings_extra.mods.update_feed = Some(ed);
+            self.settings_extra.mods.couple_subs.push(sub);
+        }
+        if self.settings_extra.mods.update_token.is_none() {
+            let initial = crate::storage::get("update.token")
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let ed = cx.new(|cx| {
+                let mut e = crate::editor::Editor::new(super::search::field_style(), cx);
+                e.set_single_line(true);
+                e.set_placeholder_message("github_pat_... (только для приватного репозитория)");
+                e.set_text(&initial);
+                e
+            });
+            let sub = cx.subscribe(&ed, |_, editor, _: &crate::editor::EditorEvent, cx| {
+                let text = editor.read(cx).text().trim().to_owned();
+                crate::storage::set("update.token", serde_json::json!(text));
+                cx.notify();
+            });
+            self.settings_extra.mods.update_token = Some(ed);
             self.settings_extra.mods.couple_subs.push(sub);
         }
     }
@@ -289,7 +311,10 @@ impl Root {
                     }))
                     .into_any_element()
             };
-        let feed = "Укажите свой GitHub-репозиторий выше (например, https://github.com/ник/love): залейте туда в Releases файл dist\\love-setup.exe — и клиент сам предложит обновиться в 1 клик.".to_owned();
+        let feed = format!(
+            "По умолчанию обновления берутся из {} (GitHub Releases). При выходе нового тега клиент сам скачает love-setup.exe и предложит перезапуск.",
+            updater::repository()
+        );
         let repo_input = div()
             .w(px(340.))
             .overflow_hidden()
@@ -301,6 +326,17 @@ impl Root {
             .border_color(color("--input-border-default"))
             .children(self.settings_extra.mods.update_feed.clone())
             .into_any_element();
+        let token_input = div()
+            .w(px(340.))
+            .overflow_hidden()
+            .px(px(10.))
+            .py(px(8.))
+            .rounded(px(8.))
+            .bg(super::client_theme::solid("--input-background-default"))
+            .border_1()
+            .border_color(color("--input-border-default"))
+            .children(self.settings_extra.mods.update_token.clone())
+            .into_any_element();
         vec![
             heading("Обновления"),
             div()
@@ -310,8 +346,13 @@ impl Root {
                 .child(version)
                 .child(row(
                     "Репозиторий обновлений (GitHub URL)",
-                    "Оставьте пустым, чтобы автообновление было отключено.",
+                    "Оставьте пустым для использования https://github.com/namelapp/love по умолчанию.",
                     vec![repo_input],
+                ))
+                .child(row(
+                    "GitHub-токен (для приватного репозитория)",
+                    "Нужен только если репозиторий закрытый. Для публичного репозитория оставьте пустым.",
+                    vec![token_input],
                 ))
                 .child(row(title, description, actions))
                 .into_any_element(),

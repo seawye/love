@@ -1915,7 +1915,25 @@ impl Root {
                 req,
             ));
         }
-        self.questify_drain_queue(cx);
+        let auto = current_auto();
+        let has_more_queued =
+            RUNTIME.with(|cell| cell.borrow().queue.iter().any(|e| e.status == EntryStatus::Queued));
+        if !manual && !auto.simultaneously && has_more_queued {
+            // Human-like cooldown between consecutive quests to avoid robotic back-to-back chains.
+            let cooldown_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 15..=35);
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_secs(cooldown_secs))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.questify_drain_queue(cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.questify_drain_queue(cx);
+        }
         cx.notify();
     }
 
@@ -2026,6 +2044,12 @@ impl Root {
         let quicker = auto.complete_video_quicker;
 
         cx.spawn(async move |this, cx| {
+            // Human-like warm-up delay simulating opening and starting the video player.
+            let warmup_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 4..=10);
+            cx.background_executor()
+                .timer(Duration::from_secs(warmup_secs))
+                .await;
+
             let mut progress = this
                 .update(cx, |this, _| {
                     let now_ms = chrono::Utc::now().timestamp_millis();
@@ -2039,7 +2063,9 @@ impl Root {
                 })
                 .unwrap_or(0.0);
 
-            let mut since_report = 7.0_f64;
+            // Start at 0.0 so the first report fires after real playback time, not instantaneously at t=0.
+            let mut since_report = 0.0_f64;
+            let mut next_report_secs: f64 = rand::Rng::random_range(&mut rand::rng(), 9.0..=13.0);
             loop {
                 let active_still = this
                     .update(cx, |this, cx| {
@@ -2070,9 +2096,17 @@ impl Root {
                             this.questify_stop_auto_complete(&quest_id, false, cx);
                             return false;
                         }
-                        if since_report >= 7.0 || progress >= target_adjusted {
+                        if since_report >= next_report_secs || progress >= target_adjusted {
                             since_report = 0.0;
-                            let report_ts = progress.min(target_raw);
+                            let mut rng = rand::rng();
+                            next_report_secs = rand::Rng::random_range(&mut rng, 9.0..=13.0);
+                            // Mimic real HTML5 <video>.currentTime fractional floats instead of exact integers.
+                            let frac = if progress >= target_adjusted {
+                                0.0
+                            } else {
+                                (rand::Rng::random_range(&mut rng, 80..=420) as f64) / 1000.0
+                            };
+                            let report_ts = (progress + frac).min(target_raw);
                             let req =
                                 dc_state::quests::video_progress_request(&quest_id, report_ts);
                             let _ = this.requests.send(super::super::quest_menu::to_net_request(
@@ -2112,6 +2146,12 @@ impl Root {
         let app_id = entry.task.app_id.clone();
 
         cx.spawn(async move |this, cx| {
+            // Human-like warm-up delay simulating launching the game/activity before first heartbeat.
+            let warmup_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 5..=14);
+            cx.background_executor()
+                .timer(Duration::from_secs(warmup_secs))
+                .await;
+
             let mut progress = this
                 .update(cx, |this, _| {
                     this.quests
@@ -2124,7 +2164,8 @@ impl Root {
                 })
                 .unwrap_or(0.0);
 
-            let mut since_beat = 60.0_f64;
+            let mut next_beat_secs: f64 = rand::Rng::random_range(&mut rand::rng(), 55.0..=66.0);
+            let mut since_beat = next_beat_secs;
             loop {
                 let keep_going = this
                     .update(cx, |this, cx| {
@@ -2163,8 +2204,9 @@ impl Root {
                             }
                         }
                         let finished = progress >= target;
-                        if since_beat >= 60.0 || finished {
+                        if since_beat >= next_beat_secs || finished {
                             since_beat = 0.0;
+                            next_beat_secs = rand::Rng::random_range(&mut rand::rng(), 55.0..=66.0);
                             let stream_key = (kind == AutoCompleteKind::Stream)
                                 .then(|| this.questify_stream_key());
                             let req = dc_state::quests::heartbeat_request_with_terminal(
@@ -2265,7 +2307,25 @@ impl Root {
                 cx,
             );
         }
-        self.questify_drain_queue(cx);
+        let auto = current_auto();
+        let has_more_queued =
+            RUNTIME.with(|cell| cell.borrow().queue.iter().any(|e| e.status == EntryStatus::Queued));
+        if !auto.simultaneously && has_more_queued {
+            // Human-like cooldown between consecutive quests to avoid robotic back-to-back chains.
+            let cooldown_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 15..=35);
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_secs(cooldown_secs))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.questify_drain_queue(cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.questify_drain_queue(cx);
+        }
         cx.notify();
     }
 

@@ -83,6 +83,37 @@ jobs:
           }
           Write-Host "gpui.patch applied and verified successfully."
 
+      - name: Stamp version from release tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rawTag = "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}"
+          $ver = $rawTag.Trim() -replace '^v', ''
+          if ($ver -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+            $tomlPath = "${{ github.workspace }}\app\Cargo.toml"
+            $toml = [System.IO.File]::ReadAllText($tomlPath, [System.Text.UTF8Encoding]::new($false))
+            $updated = [regex]::Replace($toml, '(?m)^version = "[^"]+"', "version = `"$ver`"", 1)
+            [System.IO.File]::WriteAllText($tomlPath, $updated, [System.Text.UTF8Encoding]::new($false))
+            Write-Host "Stamped app/Cargo.toml version = $ver"
+          } else {
+            Write-Host "Skipping version stamp for tag '$rawTag'"
+          }
+
+      - name: Restore release signing key
+        shell: pwsh
+        env:
+          LOVE_RELEASE_SEED: ${{ secrets.LOVE_RELEASE_SEED }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keyDir = "$env:RUNNER_TEMP\love-release-keys"
+          New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
+          if ($env:LOVE_RELEASE_SEED -and $env:LOVE_RELEASE_SEED.Trim().Length -eq 64) {
+            [System.IO.File]::WriteAllText("$keyDir\love-release-ed25519.seed", $env:LOVE_RELEASE_SEED.Trim(), [System.Text.UTF8Encoding]::new($false))
+            Write-Host "Loaded persistent Ed25519 signing seed from secrets.LOVE_RELEASE_SEED."
+          } else {
+            Write-Host "::warning::secrets.LOVE_RELEASE_SEED is not set; xtask will generate an ephemeral key (auto-updater signature verification between releases requires LOVE_RELEASE_SEED)."
+          }
+
       - name: Build love.exe and dc-setup
         shell: pwsh
         run: |

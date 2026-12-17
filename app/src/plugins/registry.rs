@@ -1450,7 +1450,7 @@ const QUESTIFY_AUTOCOMPLETE_TYPE_FIELDS: &[ListField] = &[
 const QUESTIFY_AUTOCOMPLETE_TYPE_DEFAULTS: &[&[(&str, Lit)]] = &[
     &[("type", Lit::Str("WATCH_VIDEO")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("WATCH_VIDEO_ON_MOBILE")), ("enabled", Lit::Bool(true))],
-    &[("type", Lit::Str("ACHIEVEMENT_IN_ACTIVITY")), ("enabled", Lit::Bool(true))],
+    &[("type", Lit::Str("ACHIEVEMENT_IN_ACTIVITY")), ("enabled", Lit::Bool(false))],
     &[("type", Lit::Str("PLAY_ACTIVITY")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("PLAY_ON_DESKTOP")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("STREAM_ON_DESKTOP")), ("enabled", Lit::Bool(true))],
@@ -9729,20 +9729,20 @@ pub(crate) const DEFS: &[Def] = &[
             Setting {
                 key: "autoEnrollQuests",
                 label: "Автоматически принимать задания",
-                description: "Автоматически записываться в доступные невыполненные квесты.",
-                kind: Kind::Switch { default: true },
+                description: "Автоматически записываться во все доступные квесты (не рекомендуется — массовая запись за 1 секунду вызывает предупреждение Discord).",
+                kind: Kind::Switch { default: false },
             },
             Setting {
                 key: "autoCompleteQuests",
                 label: "Автоматически выполнять задания",
-                description: "Автоматически принимать и выполнять все подходящие квесты (видео, игры, стримы, активности).",
+                description: "Выполнять принятые квесты в стелс-режиме (по очереди, с человеческими задержками и случайными интервалами).",
                 kind: Kind::Switch { default: true },
             },
             Setting {
                 key: "autoCompleteQuestsSimultaneously",
                 label: "Выполнять задания одновременно",
-                description: "Запускать выполнение нескольких квестов параллельно, а не по очереди.",
-                kind: Kind::Switch { default: true },
+                description: "Запускать несколько квестов параллельно (ОПАСНО: высокий риск предупреждения Discord об активности в заданиях).",
+                kind: Kind::Switch { default: false },
             },
             Setting {
                 key: "resumeInterruptedQuests",
@@ -9759,8 +9759,8 @@ pub(crate) const DEFS: &[Def] = &[
             Setting {
                 key: "completeVideoQuestsQuicker",
                 label: "Ускоренное выполнение видео-заданий",
-                description: "Использует 24-секундный запас прогресса Discord для ускоренного выполнения видео-квестов.",
-                kind: Kind::Switch { default: true },
+                description: "Перескакивать прогресс видео вперёд (ОПАСНО: Discord детектит скачки таймкода и выдаёт предупреждение).",
+                kind: Kind::Switch { default: false },
             },
             Setting {
                 key: "hideNonAutoCompletableQuests",
