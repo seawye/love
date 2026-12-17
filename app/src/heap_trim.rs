@@ -9,8 +9,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// Between two calls (tightened for lower idle memory footprint).
-const INTERVAL: Duration = Duration::from_secs(3);
+const INTERVAL: Duration = Duration::from_secs(15);
 
 /// Calls made, their total and their longest time in microseconds.
 static CALLS: AtomicU64 = AtomicU64::new(0);

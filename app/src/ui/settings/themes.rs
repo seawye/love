@@ -50,6 +50,7 @@ struct ThemesUiState {
     quick_css_editor: Option<Entity<Editor>>,
     installing_ids: HashSet<String>,
     last_hot_reload: Instant,
+    last_synced_gen: u64,
     fallback_fonts_requested: HashSet<String>,
     fallback_fonts_registered: HashSet<String>,
 }
@@ -63,6 +64,7 @@ impl Default for ThemesUiState {
             quick_css_editor: None,
             installing_ids: HashSet::new(),
             last_hot_reload: Instant::now() - Duration::from_secs(10),
+            last_synced_gen: 0,
             fallback_fonts_requested: HashSet::new(),
             fallback_fonts_registered: HashSet::new(),
         }
@@ -172,6 +174,19 @@ impl Root {
         if !themes::is_active() {
             return;
         }
+        let gen = themes::generation();
+        let unchanged = UI_STATE.with(|s| {
+            let mut st = s.borrow_mut();
+            if st.last_synced_gen == gen {
+                true
+            } else {
+                st.last_synced_gen = gen;
+                false
+            }
+        });
+        if unchanged {
+            return;
+        }
         let base_theme = crate::ui::theme();
 
         // 1. Dispatch any pending remote CSS `@import` / Online URL / `@font-face` / wallpaper fetches
@@ -246,26 +261,23 @@ impl Root {
             let Some(bytes) = decode_b64_field(body) else {
                 let msg = body["error"]
                     .as_str()
-                    .unwrap_or("Failed to download theme file.");
-                self.put_app_toast(msg.to_owned(), false, cx);
+                    .map(|e| format!("Не удалось скачать тему: {e}"))
+                    .unwrap_or_else(|| "Не удалось скачать файл темы (сервер недоступен или заблокирован). Попробуйте встроенную тему.".to_owned());
+                self.put_app_toast(msg, false, cx);
                 cx.notify();
                 return true;
             };
-            match std::str::from_utf8(&bytes) {
-                Ok(css) => match themes::install_local_theme(slug, css) {
-                    Ok(filename) => {
-                        let meta = dc_themes::parse_meta(css, slug);
-                        self.show_success_toast(
-                            format!("Installed & enabled {} ({filename})", meta.name),
-                            cx,
-                        );
-                    }
-                    Err(err) => {
-                        self.put_app_toast(format!("Install failed: {err}"), false, cx);
-                    }
-                },
-                Err(_) => {
-                    self.put_app_toast("Downloaded theme is not valid UTF-8 CSS.".to_owned(), false, cx);
+            let css = String::from_utf8_lossy(&bytes);
+            match themes::install_local_theme(slug, &css) {
+                Ok(filename) => {
+                    let meta = dc_themes::parse_meta(&css, slug);
+                    self.show_success_toast(
+                        format!("Тема «{}» установлена и включена ({filename})", meta.name),
+                        cx,
+                    );
+                }
+                Err(err) => {
+                    self.put_app_toast(format!("Ошибка установки темы: {err}"), false, cx);
                 }
             }
             cx.notify();
@@ -330,10 +342,10 @@ impl Root {
                             .line_height(px(20.))
                             .font_weight(FontWeight(500.))
                             .text_color(color("--text-strong"))
-                            .child("Enable Custom Themes & QuickCSS"),
+                            .child("Включить свои темы и QuickCSS"),
                     )
                     .child(subtle(
-                        "Load BetterDiscord & Vencord .theme.css files, Online Theme Links, Google Fonts, wallpapers, and live QuickCSS natively in GPUI.",
+                        "Поддержка встроенных тем, файлов .theme.css (BetterDiscord / Vencord), онлайн-ссылок, шрифтов и QuickCSS.",
                     )),
             )
             .child(master);
@@ -764,6 +776,24 @@ impl Root {
                         btn_kind,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(builtin_slug) = dl_url.strip_prefix("builtin://")
+                            && let Some(css) = themes::builtin_theme_css(builtin_slug)
+                        {
+                            match themes::install_local_theme(builtin_slug, css) {
+                                Ok(filename) => {
+                                    let meta = dc_themes::parse_meta(css, builtin_slug);
+                                    this.show_success_toast(
+                                        format!("Тема «{}» установлена и включена ({filename})", meta.name),
+                                        cx,
+                                    );
+                                }
+                                Err(err) => {
+                                    this.put_app_toast(format!("Ошибка установки темы: {err}"), false, cx);
+                                }
+                            }
+                            cx.notify();
+                            return;
+                        }
                         let already = UI_STATE.with(|s| !s.borrow_mut().installing_ids.insert(slug.clone()));
                         if already {
                             return;

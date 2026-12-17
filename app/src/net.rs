@@ -4900,7 +4900,14 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
             }
             Request::PluginFetchBytes { key, url } => {
                 tokio::spawn(async move {
-                    let body = match client.fetch_public(&url).await {
+                    let fetched = match client.fetch_public(&url).await {
+                        Ok(bytes) => Ok(bytes),
+                        Err(_) => {
+                            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                            client.fetch_public(&url).await
+                        }
+                    };
+                    let body = match fetched {
                         Ok(bytes) => {
                             use base64::Engine as _;
                             json!({
@@ -4910,7 +4917,7 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                         }
                         Err(error) => {
                             warn!("plugin fetch bytes failed: {error}");
-                            json!({"ok": false})
+                            json!({"ok": false, "error": error.to_string()})
                         }
                     };
                     let _ = updates.send(Update::Fetched { key, body });

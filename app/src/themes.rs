@@ -376,6 +376,8 @@ pub fn refresh_remote_cache() {
 /// Installs CSS text as `<slug>.theme.css` into the local themes folder and enables it.
 pub fn install_local_theme(slug: &str, css: &str) -> anyhow::Result<String> {
     let dir = themes_dir().ok_or_else(|| anyhow::anyhow!("LOCALAPPDATA is not set"))?;
+    std::fs::create_dir_all(&dir)?;
+    let css = css.trim_start_matches('\u{feff}');
     let clean: String = slug
         .chars()
         .map(|c| {
@@ -1011,9 +1013,81 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
 
 // ---- Theme Store (Curated Vencord/GitHub Catalog + BetterDiscord Store API) ----
 
+pub fn builtin_theme_css(slug: &str) -> Option<&'static str> {
+    match slug {
+        "love-pink" => Some(
+            "/**\n * @name Love Pink\n * @author Love\n * @version 1.0\n * @description Тёмная тема с мягкими розовыми акцентами.\n */\n:root {\n  --brand-500: #eb4572;\n  --brand-560: #d63864;\n  --background-base-lowest: #110d12;\n  --background-base-lower: #171219;\n  --background-base-low: #1d1720;\n  --background-surface-high: #261e2a;\n  --background-surface-higher: #2f2534;\n  --background-brand: #eb4572;\n  --text-link: #ff7aa2;\n}\n",
+        ),
+        "amoled-black" => Some(
+            "/**\n * @name AMOLED Чёрная\n * @author Love\n * @version 1.0\n * @description Чисто чёрный фон для OLED-экранов и максимального контраста.\n */\n:root {\n  --background-base-lowest: #000000;\n  --background-base-lower: #050506;\n  --background-base-low: #0a0a0c;\n  --background-surface-high: #121216;\n  --background-surface-higher: #1a1a20;\n}\n",
+        ),
+        "catppuccin-mocha-local" => Some(
+            "/**\n * @name Catppuccin Mocha\n * @author Catppuccin\n * @version 1.0\n * @description Пастельная тёмная палитра Mocha (встроенная, без интернета).\n */\n:root {\n  --brand-500: #cba6f7;\n  --brand-560: #b4befe;\n  --background-base-lowest: #11111b;\n  --background-base-lower: #181825;\n  --background-base-low: #1e1e2e;\n  --background-surface-high: #262637;\n  --background-surface-higher: #313244;\n  --background-brand: #cba6f7;\n  --text-strong: #cdd6f4;\n  --text-default: #bac2de;\n  --text-muted: #a6adc8;\n  --text-link: #89b4fa;\n}\n",
+        ),
+        "tokyo-night-local" => Some(
+            "/**\n * @name Tokyo Night\n * @author Love\n * @version 1.0\n * @description Глубокие ночные сине-фиолетовые тона.\n */\n:root {\n  --brand-500: #7aa2f7;\n  --brand-560: #5a82d6;\n  --background-base-lowest: #13141c;\n  --background-base-lower: #16161e;\n  --background-base-low: #1a1b26;\n  --background-surface-high: #24283b;\n  --background-surface-higher: #2f3549;\n  --background-brand: #7aa2f7;\n  --text-strong: #c0caf5;\n  --text-link: #7dcfff;\n}\n",
+        ),
+        "rose-pine-local" => Some(
+            "/**\n * @name Rose Pine\n * @author Love\n * @version 1.0\n * @description Уютная тёмно-сливовая тема с нежными розовыми акцентами.\n */\n:root {\n  --brand-500: #ebbcba;\n  --brand-560: #eb6f92;\n  --background-base-lowest: #14121f;\n  --background-base-lower: #191724;\n  --background-base-low: #1f1d2e;\n  --background-surface-high: #26233a;\n  --background-surface-higher: #312e48;\n  --background-brand: #eb6f92;\n  --text-strong: #e0def4;\n  --text-link: #c4a7e7;\n}\n",
+        ),
+        "nord-local" => Some(
+            "/**\n * @name Nord\n * @author Love\n * @version 1.0\n * @description Спокойная арктическая синяя палитра.\n */\n:root {\n  --brand-500: #88c0d0;\n  --brand-560: #81a1c1;\n  --background-base-lowest: #242933;\n  --background-base-lower: #2e3440;\n  --background-base-low: #3b4252;\n  --background-surface-high: #434c5e;\n  --background-surface-higher: #4c566a;\n  --background-brand: #5e81ac;\n  --text-strong: #eceff4;\n  --text-link: #88c0d0;\n}\n",
+        ),
+        _ => None,
+    }
+}
+
 pub fn curated_store_entries() -> Vec<StoreEntry> {
     type CuratedRow = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static [&'static str]);
     let entries: &[CuratedRow] = &[
+        (
+            "love-pink",
+            "Love Pink",
+            "Love",
+            "Тёмная тема с мягкими розовыми акцентами (мгновенная установка без интернета).",
+            "builtin://love-pink",
+            &["Встроенная", "Тёмная", "Love"],
+        ),
+        (
+            "amoled-black",
+            "AMOLED Чёрная",
+            "Love",
+            "Чисто чёрный фон для OLED-экранов и максимального контраста.",
+            "builtin://amoled-black",
+            &["Встроенная", "AMOLED"],
+        ),
+        (
+            "catppuccin-mocha-local",
+            "Catppuccin Mocha",
+            "Catppuccin",
+            "Пастельная тёмная палитра Mocha (устанавливается мгновенно офлайн).",
+            "builtin://catppuccin-mocha-local",
+            &["Встроенная", "Пастель"],
+        ),
+        (
+            "tokyo-night-local",
+            "Tokyo Night",
+            "Love",
+            "Глубокие ночные сине-фиолетовые тона (офлайн).",
+            "builtin://tokyo-night-local",
+            &["Встроенная", "Тёмная"],
+        ),
+        (
+            "rose-pine-local",
+            "Rose Pine",
+            "Love",
+            "Уютная тёмно-сливовая тема с нежными розовыми акцентами (офлайн).",
+            "builtin://rose-pine-local",
+            &["Встроенная", "Пастель"],
+        ),
+        (
+            "nord-local",
+            "Nord",
+            "Love",
+            "Спокойная арктическая синяя палитра (офлайн).",
+            "builtin://nord-local",
+            &["Встроенная", "Синяя"],
+        ),
         (
             "catppuccin-mocha",
             "Catppuccin Mocha",

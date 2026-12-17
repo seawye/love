@@ -160,16 +160,15 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-opt-level = "s"
-lto = false
-incremental = true
+opt-level = 3
+lto = "thin"
+incremental = false
 strip = "symbols"
 # Required by std::panic::catch_unwind boundaries across app and crates.
 panic = "unwind"
 
-# Optimized UI crate with incremental release compilation for smooth 60fps scrolling on large servers.
 [profile.release.package.love]
-opt-level = 2
+opt-level = 3
 [profile.release.package.dc-state]
 opt-level = 3
 [profile.release.package.dc-markdown]
