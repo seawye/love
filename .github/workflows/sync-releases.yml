@@ -1,0 +1,66 @@
+name: Sync Release Notes (RU)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "CHANGELOG.md"
+      - ".github/workflows/sync-releases.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update existing GitHub Releases from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, re, json, urllib.request, urllib.error
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              text = f.read()
+
+          sections = {}
+          for m in re.finditer(r"(?ms)^##\s+(v[^\s]+)\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text):
+              tag = m.group(1).strip()
+              body = re.sub(r"(?m)^---\s*$", "", m.group(2)).strip()
+              body += "\n\n---\n📦 **Установка и обновление:** скачайте `love-setup.exe` ниже или обновитесь прямо в клиенте в 1 клик (**Настройки → Обновления**)."
+              sections[tag] = body
+
+          def gh_api(method, path, payload=None):
+              url = f"https://api.github.com/repos/{repo}{path}"
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              req = urllib.request.Request(url, data=data, method=method)
+              req.add_header("Authorization", f"Bearer {token}")
+              req.add_header("Accept", "application/vnd.github+json")
+              req.add_header("X-GitHub-Api-Version", "2022-11-28")
+              if data is not None:
+                  req.add_header("Content-Type", "application/json")
+              with urllib.request.urlopen(req) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          releases = gh_api("GET", "/releases?per_page=50")
+          updated = 0
+          for rel in releases:
+              tag = rel.get("tag_name")
+              if tag in sections:
+                  rel_id = rel["id"]
+                  gh_api("PATCH", f"/releases/{rel_id}", {
+                      "name": f"Love {tag}",
+                      "body": sections[tag],
+                  })
+                  print(f"Updated release {tag} (id={rel_id})")
+                  updated += 1
+          print(f"Done. Updated {updated} release(s).")
+          PY
