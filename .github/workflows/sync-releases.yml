@@ -35,7 +35,7 @@ jobs:
           for m in re.finditer(r"(?ms)^##\s+(v[^\s]+)\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text):
               tag = m.group(1).strip()
               body = re.sub(r"(?m)^---\s*$", "", m.group(2)).strip()
-              body += "\n\n---\n📦 **Установка и обновление:** скачайте `love-setup.exe` ниже или обновитесь прямо в клиенте в 1 клик (**Настройки → Обновления**)."
+              body += "\n\n---\nУстановка и обновление: скачайте `love-setup.exe` ниже или обновитесь прямо в клиенте (**Настройки → Обновления**)."
               sections[tag] = body
 
           def gh_api(method, path, payload=None):

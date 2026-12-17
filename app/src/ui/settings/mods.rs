@@ -197,9 +197,7 @@ pub(in crate::ui) struct State {
     /// Couple Mode ("Для двоих") settings inputs.
     couple_partner: Option<gpui::Entity<crate::editor::Editor>>,
     couple_since: Option<gpui::Entity<crate::editor::Editor>>,
-    /// Custom GitHub repository / feed URL input on the Updates page.
     pub(super) update_feed: Option<gpui::Entity<crate::editor::Editor>>,
-    /// Optional GitHub Personal Access Token for private release repos.
     pub(super) update_token: Option<gpui::Entity<crate::editor::Editor>>,
     pub(super) couple_subs: Vec<gpui::Subscription>,
 }

@@ -1919,7 +1919,6 @@ impl Root {
         let has_more_queued =
             RUNTIME.with(|cell| cell.borrow().queue.iter().any(|e| e.status == EntryStatus::Queued));
         if !manual && !auto.simultaneously && has_more_queued {
-            // Human-like cooldown between consecutive quests to avoid robotic back-to-back chains.
             let cooldown_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 15..=35);
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
@@ -2044,7 +2043,6 @@ impl Root {
         let quicker = auto.complete_video_quicker;
 
         cx.spawn(async move |this, cx| {
-            // Human-like warm-up delay simulating opening and starting the video player.
             let warmup_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 4..=10);
             cx.background_executor()
                 .timer(Duration::from_secs(warmup_secs))
@@ -2063,7 +2061,6 @@ impl Root {
                 })
                 .unwrap_or(0.0);
 
-            // Start at 0.0 so the first report fires after real playback time, not instantaneously at t=0.
             let mut since_report = 0.0_f64;
             let mut next_report_secs: f64 = rand::Rng::random_range(&mut rand::rng(), 9.0..=13.0);
             loop {
@@ -2100,7 +2097,6 @@ impl Root {
                             since_report = 0.0;
                             let mut rng = rand::rng();
                             next_report_secs = rand::Rng::random_range(&mut rng, 9.0..=13.0);
-                            // Mimic real HTML5 <video>.currentTime fractional floats instead of exact integers.
                             let frac = if progress >= target_adjusted {
                                 0.0
                             } else {
@@ -2146,7 +2142,6 @@ impl Root {
         let app_id = entry.task.app_id.clone();
 
         cx.spawn(async move |this, cx| {
-            // Human-like warm-up delay simulating launching the game/activity before first heartbeat.
             let warmup_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 5..=14);
             cx.background_executor()
                 .timer(Duration::from_secs(warmup_secs))
@@ -2311,7 +2306,6 @@ impl Root {
         let has_more_queued =
             RUNTIME.with(|cell| cell.borrow().queue.iter().any(|e| e.status == EntryStatus::Queued));
         if !auto.simultaneously && has_more_queued {
-            // Human-like cooldown between consecutive quests to avoid robotic back-to-back chains.
             let cooldown_secs: u64 = rand::Rng::random_range(&mut rand::rng(), 15..=35);
             cx.spawn(async move |this, cx| {
                 cx.background_executor()

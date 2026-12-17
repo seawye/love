@@ -1424,7 +1424,6 @@ fn set_state(state: State) {
     notify_window();
 }
 
-/// Optional GitHub token for private release repositories (`LOVE_UPDATE_TOKEN` env or `update.token` storage key).
 pub fn configured_token() -> Option<String> {
     std::env::var("LOVE_UPDATE_TOKEN")
         .ok()

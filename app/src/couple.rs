@@ -1,6 +1,3 @@
-//! Couple Mode ("Для двоих") settings and helpers: pinned partner DM shortcut
-//! and "days together" counter.
-
 use crate::storage;
 use chrono::{Local, NaiveDate};
 
@@ -18,9 +15,6 @@ pub fn set_partner(text: &str) {
     storage::set(KEY_PARTNER, serde_json::json!(trimmed));
 }
 
-/// Matches a DM channel or recipient against the configured partner query:
-/// supports numeric User ID, numeric DM Channel ID, `@username`, username,
-/// display name, or case-insensitive substring match (>= 2 chars).
 pub fn matches_partner(
     channel_id: u64,
     user_id: u64,

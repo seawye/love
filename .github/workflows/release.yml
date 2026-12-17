@@ -66,13 +66,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "tar extract zed failed ($LASTEXITCODE)" }
           Rename-Item -Path "vendor\zed-$env:ZED_COMMIT" -NewName "zed"
 
-          # Normalize patch line endings to LF so git apply matches tarball LF files on Windows
           $patchFile = "$env:RUNNER_TEMP\gpui.patch"
           $rawPatch = [System.IO.File]::ReadAllText("${{ github.workspace }}\patches\gpui.patch", [System.Text.UTF8Encoding]::new($false))
           $lfPatch = $rawPatch.Replace("`r`n", "`n")
           [System.IO.File]::WriteAllText($patchFile, $lfPatch, [System.Text.UTF8Encoding]::new($false))
 
-          # Isolate vendor/zed from the parent git repo so git apply resolves paths inside vendor/zed
           Push-Location vendor\zed
           try {
             git init -q
@@ -202,17 +200,17 @@ jobs:
             }
 
             $sections = New-Object System.Collections.Generic.List[string]
-            if ($added.Count -gt 0) { $sections.Add("### ✨ Добавлено`n" + ($added -join "`n")) }
-            if ($fixed.Count -gt 0) { $sections.Add("### 🛠 Изменено и исправлено`n" + ($fixed -join "`n")) }
-            if ($removed.Count -gt 0) { $sections.Add("### 🗑 Удалено`n" + ($removed -join "`n")) }
-            if ($other.Count -gt 0) { $sections.Add("### ⚙️ Прочие изменения`n" + ($other -join "`n")) }
+            if ($added.Count -gt 0) { $sections.Add("### Добавлено`n" + ($added -join "`n")) }
+            if ($fixed.Count -gt 0) { $sections.Add("### Изменено и исправлено`n" + ($fixed -join "`n")) }
+            if ($removed.Count -gt 0) { $sections.Add("### Удалено`n" + ($removed -join "`n")) }
+            if ($other.Count -gt 0) { $sections.Add("### Прочее`n" + ($other -join "`n")) }
             if ($sections.Count -eq 0) {
-              $sections.Add("### ⚙️ Обновление сборки`n- Свежая сборка Love $tag.")
+              $sections.Add("- Сборка Love $tag.")
             }
             $body = $sections -join "`n`n"
           }
 
-          $footer = "`n`n---`n📦 **Установка и обновление:** скачайте ``love-setup.exe`` ниже или обновитесь прямо в клиенте в 1 клик (**Настройки → Обновления**)."
+          $footer = "`n`n---`nУстановка и обновление: скачайте ``love-setup.exe`` ниже или обновитесь прямо в клиенте (**Настройки → Обновления**)."
           [System.IO.File]::WriteAllText($outPath, ($body + $footer), [System.Text.UTF8Encoding]::new($false))
           Write-Host "Generated Russian release notes for $tag ($($body.Length) chars)."
 
