@@ -1,20 +1,11 @@
-//! Couple Mode ("Для двоих") settings and helpers: pinned partner DM shortcut,
-//! "days together" counter, and custom Russian splash quotes.
+//! Couple Mode ("Для двоих") settings and helpers: pinned partner DM shortcut
+//! and "days together" counter.
 
 use crate::storage;
 use chrono::{Local, NaiveDate};
 
 const KEY_PARTNER: &str = "love.partner_id";
 const KEY_SINCE: &str = "love.together_since";
-const KEY_QUOTES: &str = "love.splash_quotes";
-
-const DEFAULT_QUOTES: &[&str] = &[
-    "Love загружается — уже скоро на связи ♥",
-    "Считаем секунды до следующего сообщения...",
-    "Подключаем приватный канал для двоих ♥",
-    "Настраиваем чистый звук и 60 FPS...",
-    "Всё своё, без лишнего шума и рекламы.",
-];
 
 pub fn partner_raw() -> String {
     storage::get(KEY_PARTNER)
@@ -27,18 +18,9 @@ pub fn set_partner(text: &str) {
     storage::set(KEY_PARTNER, serde_json::json!(trimmed));
 }
 
-pub fn partner_id() -> Option<u64> {
-    let raw = partner_raw();
-    let trimmed = raw.trim();
-    if trimmed.len() >= 15 && trimmed.bytes().all(|b| b.is_ascii_digit()) {
-        trimmed.parse().ok()
-    } else {
-        None
-    }
-}
-
 /// Matches a DM channel or recipient against the configured partner query:
-/// supports numeric User ID, numeric DM Channel ID, `@username`, username, or display name.
+/// supports numeric User ID, numeric DM Channel ID, `@username`, username,
+/// display name, or case-insensitive substring match (>= 2 chars).
 pub fn matches_partner(
     channel_id: u64,
     user_id: u64,
@@ -53,13 +35,18 @@ pub fn matches_partner(
     if let Ok(id) = query.parse::<u64>() {
         return id == user_id || id == channel_id;
     }
-    if username.eq_ignore_ascii_case(query) {
+    let query_lower = query.to_lowercase();
+    let user_lower = username.to_lowercase();
+    if user_lower == query_lower || (query_lower.chars().count() >= 2 && user_lower.contains(&query_lower)) {
         return true;
     }
-    if let Some(display) = global_name
-        && display.eq_ignore_ascii_case(query)
-    {
-        return true;
+    if let Some(display) = global_name {
+        let display_lower = display.to_lowercase();
+        if display_lower == query_lower
+            || (query_lower.chars().count() >= 2 && display_lower.contains(&query_lower))
+        {
+            return true;
+        }
     }
     false
 }
@@ -110,27 +97,4 @@ fn days_word(n: i64) -> &'static str {
 pub fn together_label() -> Option<String> {
     let days = together_days()?;
     Some(format!("Вместе {days} {}", days_word(days)))
-}
-
-pub fn splash_quotes_raw() -> String {
-    storage::get(KEY_QUOTES)
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-pub fn set_splash_quotes(text: &str) {
-    storage::set(KEY_QUOTES, serde_json::json!(text));
-}
-
-pub fn pick_splash_quote(seed: usize) -> String {
-    let raw = splash_quotes_raw();
-    let custom: Vec<&str> = raw
-        .split(['\n', ';'])
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
-    if !custom.is_empty() {
-        return custom[seed % custom.len()].to_owned();
-    }
-    DEFAULT_QUOTES[seed % DEFAULT_QUOTES.len()].to_owned()
 }

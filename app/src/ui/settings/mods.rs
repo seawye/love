@@ -197,7 +197,6 @@ pub(in crate::ui) struct State {
     /// Couple Mode ("Для двоих") settings inputs.
     couple_partner: Option<gpui::Entity<crate::editor::Editor>>,
     couple_since: Option<gpui::Entity<crate::editor::Editor>>,
-    couple_quotes: Option<gpui::Entity<crate::editor::Editor>>,
     /// Custom GitHub repository / feed URL input on the Updates page.
     pub(super) update_feed: Option<gpui::Entity<crate::editor::Editor>>,
     /// Optional GitHub Personal Access Token for private release repos.
@@ -500,22 +499,6 @@ impl Root {
             self.settings_extra.mods.couple_since = Some(ed);
             self.settings_extra.mods.couple_subs.push(sub);
         }
-        if self.settings_extra.mods.couple_quotes.is_none() {
-            let ed = cx.new(|cx| {
-                let mut e = crate::editor::Editor::new(super::search::field_style(), cx);
-                e.set_single_line(true);
-                e.set_placeholder_message("Фразы через ; (например: Привет ♥; Уже подключаюсь...)");
-                e.set_text(&crate::couple::splash_quotes_raw());
-                e
-            });
-            let sub = cx.subscribe(&ed, |_, editor, _: &crate::editor::EditorEvent, cx| {
-                let text = editor.read(cx).text().to_owned();
-                crate::couple::set_splash_quotes(&text);
-                cx.notify();
-            });
-            self.settings_extra.mods.couple_quotes = Some(ed);
-            self.settings_extra.mods.couple_subs.push(sub);
-        }
     }
 
     /// The Love page: the master switch and what is on.
@@ -636,7 +619,7 @@ impl Root {
             ),
             row(
                 "Автовыполнение заданий (Квесты)",
-                "Автоматически принимает и выполняет все подходящие квесты Discord одновременно в фоне: видео, игры, стримы и активности.",
+                "Выполняет принятые задания в стелс-режиме (по очереди, с человеческими задержками и случайными интервалами без риска предупреждений Discord).",
                 auto_quests_switch,
             ),
             row(
@@ -694,28 +677,143 @@ impl Root {
                 .into_any_element()
         };
         let together_preview = crate::couple::together_label()
-            .map(|l| format!("Сейчас: ♥ {l}. Отображается на экране загрузки и в шапке вашего ЛС."))
+            .map(|l| format!("Сейчас: ♥ {l}. Отображается прямо в верхней шапке вашего ЛС."))
             .unwrap_or_else(|| {
-                "Укажите дату в формате ДД.ММ.ГГГГ — появится счётчик дней на загрузке и в вашем ЛС."
+                "Укажите дату в формате ДД.ММ.ГГГГ — счётчик ♥ появится в верхней шапке вашего ЛС."
                     .to_owned()
             });
-        let couple_rows = vec![
-            row(
-                "Ник или ID второй половинки",
-                "Добавляет розовую кнопку-сердечко вверху левой панели с живым статусом и переходом в ваш ЛС в 1 клик.",
-                field_box(&self.settings_extra.mods.couple_partner),
+        let raw_partner = crate::couple::partner_raw();
+        let matched_partner = if raw_partner.trim().is_empty() {
+            None
+        } else {
+            self.stores.private_channels.iter().find_map(|dm| {
+                let user = self.stores.dm_recipient(dm)?;
+                crate::couple::matches_partner(
+                    dm.id,
+                    user.id,
+                    &user.username,
+                    user.global_name.as_deref(),
+                )
+                .then(|| {
+                    let display = user
+                        .global_name
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&user.username);
+                    (user.id, display.to_owned(), user.username.clone())
+                })
+            })
+        };
+        let partner_desc = match (&matched_partner, raw_partner.trim().is_empty()) {
+            (Some((_, display, username)), _) => format!(
+                "Подключено: {display} (@{username}) — розовая кнопка ♥ активна вверху левой панели."
             ),
-            row(
-                "Дата начала отношений",
-                &together_preview,
-                field_box(&self.settings_extra.mods.couple_since),
+            (None, false) => format!(
+                "ЛС по «{}» не найден. Нажмите на нужный контакт ниже или введите ник / ID.",
+                raw_partner.trim()
             ),
-            row(
-                "Свои фразы на экране загрузки",
-                "Фразы через точку с запятой (;). Показываются при запуске вместо стандартных цитат.",
-                field_box(&self.settings_extra.mods.couple_quotes),
-            ),
-        ];
+            (None, true) => {
+                "Добавляет розовую кнопку ♥ вверху левой панели с живым статусом и переходом в ваш ЛС в 1 клик."
+                    .to_owned()
+            }
+        };
+        let quick_dm_chips: Vec<AnyElement> = self
+            .stores
+            .private_channels
+            .iter()
+            .filter_map(|dm| {
+                let user = self.stores.dm_recipient(dm)?;
+                if user.system || user.bot {
+                    return None;
+                }
+                let uid = user.id;
+                let uid_str = uid.to_string();
+                let label_text = user
+                    .global_name
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&user.username)
+                    .to_owned();
+                let is_selected = matched_partner
+                    .as_ref()
+                    .is_some_and(|(matched_id, _, _)| *matched_id == uid);
+                Some((uid, uid_str, label_text, is_selected))
+            })
+            .take(6)
+            .map(|(uid, uid_str, label_text, is_selected)| {
+                let id_for_click = uid_str.clone();
+                div()
+                    .id(SharedString::from(format!("couple-pick-{uid}")))
+                    .cursor_pointer()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if is_selected {
+                        gpui::rgb(0xEB4572).into()
+                    } else {
+                        color("--border-subtle")
+                    })
+                    .bg(if is_selected {
+                        gpui::rgba(0xEB457233)
+                    } else {
+                        color("--background-mod-subtle")
+                    })
+                    .hover(|s| s.bg(gpui::rgba(0xEB457244)))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight(500.))
+                    .text_color(if is_selected {
+                        gpui::rgb(0xFF7AA2).into()
+                    } else {
+                        color("--text-strong")
+                    })
+                    .child(if is_selected {
+                        format!("♥ {label_text}")
+                    } else {
+                        label_text
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        crate::couple::set_partner(&id_for_click);
+                        if let Some(ed) = this.settings_extra.mods.couple_partner.clone() {
+                            ed.update(cx, |e, _| e.set_text(&id_for_click));
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        let mut couple_rows = vec![row(
+            "Ник или ID второй половинки",
+            &partner_desc,
+            field_box(&self.settings_extra.mods.couple_partner),
+        )];
+        if !quick_dm_chips.is_empty() {
+            couple_rows.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(color("--text-subtle"))
+                            .child("Быстрый выбор из ваших ЛС (1 клик):"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .children(quick_dm_chips),
+                    )
+                    .into_any_element(),
+            );
+        }
+        couple_rows.push(row(
+            "Дата начала отношений",
+            &together_preview,
+            field_box(&self.settings_extra.mods.couple_since),
+        ));
         vec![
             heading("Для двоих ♥"),
             div()

@@ -12578,6 +12578,38 @@ impl Root {
                         }),
                 )
             })
+            .when_some(
+                dm_user
+                    .as_ref()
+                    .filter(|_| !system_dm)
+                    .and_then(|user| {
+                        let ch_id = dm_channel.unwrap_or(0);
+                        crate::couple::matches_partner(
+                            ch_id,
+                            user.id,
+                            &user.username,
+                            user.global_name.as_deref(),
+                        )
+                        .then(crate::couple::together_label)
+                        .flatten()
+                    }),
+                |this, days_label| {
+                    this.child(
+                        div()
+                            .flex_none()
+                            .ml(px(10.))
+                            .px(px(10.))
+                            .py(px(3.))
+                            .rounded_full()
+                            .bg(gpui::rgba(0xEB457233))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight(600.))
+                            .text_color(gpui::rgb(0xFF7AA2))
+                            .child(format!("♥ {days_label}")),
+                    )
+                },
+            )
             // `renderFollowButton` (module 353428 `zF`): right after the title of an announcement channel.
             .children(self.follow_button(cx))
             .children(self.favorites_jump_button(cx))

@@ -324,7 +324,7 @@ impl Splash {
             .map_or(0, |elapsed| elapsed.subsec_nanos() as usize);
         let (tip, custom_tip) =
             match super::plugin_hooks::loading_quotes::select_tip(TIPS.len(), nanos) {
-                Ok(_) => (0, Some(crate::couple::pick_splash_quote(nanos))),
+                Ok(_) => (0, Some("Love загружается ♥".to_owned())),
                 Err(custom) => (0, Some(custom)),
             };
         Self {
