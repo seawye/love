@@ -1453,6 +1453,7 @@ const QUESTIFY_AUTOCOMPLETE_TYPE_DEFAULTS: &[&[(&str, Lit)]] = &[
     &[("type", Lit::Str("ACHIEVEMENT_IN_ACTIVITY")), ("enabled", Lit::Bool(false))],
     &[("type", Lit::Str("PLAY_ACTIVITY")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("PLAY_ON_DESKTOP")), ("enabled", Lit::Bool(true))],
+    &[("type", Lit::Str("PLAY_ON_DESKTOP_V2")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("STREAM_ON_DESKTOP")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("PLAY_ON_PLAYSTATION")), ("enabled", Lit::Bool(true))],
     &[("type", Lit::Str("PLAY_ON_XBOX")), ("enabled", Lit::Bool(true))],

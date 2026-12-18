@@ -286,7 +286,9 @@ impl Root {
         if let Some(family) = key.strip_prefix("theme:gfont:") {
             if body["ok"].as_bool() == Some(true) {
                 UI_STATE.with(|s| {
-                    s.borrow_mut().fallback_fonts_registered.remove(family);
+                    let mut st = s.borrow_mut();
+                    st.fallback_fonts_registered.remove(family);
+                    st.last_synced_gen = 0;
                 });
                 cx.notify();
             }
@@ -452,7 +454,7 @@ impl Root {
 
         let mut out = vec![
             subtle(format!(
-                "Drop BetterDiscord or Vencord .theme.css files into {dir_label}. Edits hot-reload automatically."
+                "Поместите файлы .theme.css (BetterDiscord / Vencord) в папку {dir_label}. Изменения применяются автоматически."
             ))
             .into_any_element(),
             actions.into_any_element(),
@@ -474,14 +476,14 @@ impl Root {
                             .text_size(px(15.))
                             .font_weight(FontWeight(600.))
                             .text_color(color("--text-strong"))
-                            .child("No local themes installed yet"),
+                            .child("Локальные темы ещё не установлены"),
                     )
                     .child(subtle(
-                        "Drop a .theme.css file into the themes folder, or open the Theme Store tab to install popular themes in one click.",
+                        "Добавьте файл .theme.css в папку тем или откройте «Каталог тем», чтобы установить готовые темы в один клик.",
                     ))
                     .child(
                         div().pt(px(4.)).child(
-                            small_btn("themes-go-store", "Browse Theme Store", ButtonKind::Primary)
+                            small_btn("themes-go-store", "Открыть каталог тем", ButtonKind::Primary)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     UI_STATE.with(|s| s.borrow_mut().tab = ThemesTab::Store);
                                     if themes::mark_store_loading() {
@@ -514,7 +516,7 @@ impl Root {
             .into_any_element();
             let mut subtitle_parts = Vec::new();
             if !item.meta.author.is_empty() {
-                subtitle_parts.push(format!("by {}", item.meta.author));
+                subtitle_parts.push(format!("от {}", item.meta.author));
             }
             if !item.meta.version.is_empty() {
                 subtitle_parts.push(format!("v{}", item.meta.version));
@@ -568,19 +570,19 @@ impl Root {
                         .child(
                             small_btn(
                                 SharedString::from(format!("theme-del-{}", item.filename)),
-                                "Delete",
+                                "Удалить",
                                 ButtonKind::Secondary,
                             )
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 match themes::delete_local_theme(&fname_del) {
                                     Ok(()) => {
                                         this.show_success_toast(
-                                            format!("Deleted {fname_del}"),
+                                            format!("Удалена тема {fname_del}"),
                                             cx,
                                         );
                                     }
                                     Err(err) => {
-                                        this.put_app_toast(format!("Delete failed: {err}"), false, cx);
+                                        this.put_app_toast(format!("Не удалось удалить: {err}"), false, cx);
                                     }
                                 }
                                 cx.notify();
@@ -604,7 +606,7 @@ impl Root {
                 let mut e = Editor::new(editor_style(), cx);
                 e.set_single_line(true);
                 e.set_spellcheck(false);
-                e.set_placeholder("Search themes (Catppuccin, Midnight, ClearVision, Nord...)".to_owned());
+                e.set_placeholder("Поиск тем (Love Pink, AMOLED, Catppuccin, Nord...)".to_owned());
                 e
             });
             cx.subscribe(&ed, |_, _, event: &EditorEvent, cx| {
@@ -828,7 +830,7 @@ impl Root {
                 e.set_enter_inserts_newline(true);
                 e.set_spellcheck(false);
                 e.set_placeholder(
-                    "Paste HTTPS theme URLs (one per line), e.g.\nhttps://catppuccin.github.io/discord/dist/catppuccin-mocha.theme.css".to_owned(),
+                    "Вставьте HTTPS-ссылки на .theme.css (по одной в строке), например:\nhttps://catppuccin.github.io/discord/dist/catppuccin-mocha.theme.css".to_owned(),
                 );
                 e.set_text(&initial);
                 e
@@ -843,24 +845,24 @@ impl Root {
             .flex()
             .gap(px(8.))
             .child(
-                small_btn("themes-online-apply", "Apply Online Themes", ButtonKind::Primary)
+                small_btn("themes-online-apply", "Применить онлайн-темы", ButtonKind::Primary)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let text = ed_apply.read(cx).text().to_owned();
                         themes::set_online_urls_text(&text);
-                        this.show_success_toast("Saved online theme links".to_owned(), cx);
+                        this.show_success_toast("Ссылки на онлайн-темы сохранены".to_owned(), cx);
                         cx.notify();
                     })),
             )
             .child(
-                small_btn("themes-online-refresh", "Refresh Cache", ButtonKind::Secondary)
+                small_btn("themes-online-refresh", "Обновить кэш", ButtonKind::Secondary)
                     .on_click(cx.listener(|this, _, _, cx| {
                         themes::refresh_remote_cache();
-                        this.show_success_toast("Re-downloading online themes...".to_owned(), cx);
+                        this.show_success_toast("Перезагружаем онлайн-темы...".to_owned(), cx);
                         cx.notify();
                     })),
             )
             .child(
-                small_btn("themes-online-clear", "Clear All", ButtonKind::Secondary).on_click(
+                small_btn("themes-online-clear", "Очистить всё", ButtonKind::Secondary).on_click(
                     cx.listener(move |_, _, _, cx| {
                         ed_clear.update(cx, |e, _| e.set_text(""));
                         themes::set_online_urls_text("");

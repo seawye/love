@@ -1902,8 +1902,9 @@ impl Root {
             )
             && !auto_complete_blocked_in_run()
         {
-            let stream_key =
-                (entry.task.kind == AutoCompleteKind::Stream).then(|| self.questify_stream_key());
+            let needs_stream_key = entry.task.kind == AutoCompleteKind::Stream
+                || entry.task.task_type == "PLAY_ACTIVITY";
+            let stream_key = needs_stream_key.then(|| self.questify_stream_key());
             let req = dc_state::quests::heartbeat_request_with_terminal(
                 &entry.quest_id,
                 stream_key.as_deref(),
@@ -1975,13 +1976,14 @@ impl Root {
     }
 
     fn questify_stream_key(&self) -> String {
-        let uid = self
+        let ch_id = self
             .stores
-            .current_user
-            .as_ref()
-            .map(|u| u.id.to_string())
+            .private_channels
+            .first()
+            .map(|c| c.id.to_string())
+            .or_else(|| self.stores.current_user.as_ref().map(|u| u.id.to_string()))
             .unwrap_or_else(|| "0".to_owned());
-        format!("call:{uid}:1")
+        format!("call:{ch_id}:1")
     }
 
     fn questify_running_app_ids(&self) -> Vec<String> {
@@ -2202,8 +2204,9 @@ impl Root {
                         if since_beat >= next_beat_secs || finished {
                             since_beat = 0.0;
                             next_beat_secs = rand::Rng::random_range(&mut rand::rng(), 28.0..=45.0);
-                            let stream_key = (kind == AutoCompleteKind::Stream)
-                                .then(|| this.questify_stream_key());
+                            let needs_stream_key =
+                                kind == AutoCompleteKind::Stream || task_type == "PLAY_ACTIVITY";
+                            let stream_key = needs_stream_key.then(|| this.questify_stream_key());
                             let req = dc_state::quests::heartbeat_request_with_terminal(
                                 &quest_id,
                                 stream_key.as_deref(),
