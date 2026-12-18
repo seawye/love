@@ -2159,7 +2159,7 @@ impl Root {
                 })
                 .unwrap_or(0.0);
 
-            let mut next_beat_secs: f64 = rand::Rng::random_range(&mut rand::rng(), 55.0..=66.0);
+            let mut next_beat_secs: f64 = rand::Rng::random_range(&mut rand::rng(), 28.0..=45.0);
             let mut since_beat = next_beat_secs;
             loop {
                 let keep_going = this
@@ -2201,7 +2201,7 @@ impl Root {
                         let finished = progress >= target;
                         if since_beat >= next_beat_secs || finished {
                             since_beat = 0.0;
-                            next_beat_secs = rand::Rng::random_range(&mut rand::rng(), 55.0..=66.0);
+                            next_beat_secs = rand::Rng::random_range(&mut rand::rng(), 28.0..=45.0);
                             let stream_key = (kind == AutoCompleteKind::Stream)
                                 .then(|| this.questify_stream_key());
                             let req = dc_state::quests::heartbeat_request_with_terminal(

@@ -203,6 +203,33 @@ fn collect_wanted(message: Id, component: &Component, out: &mut Vec<(String, Str
                 ));
             }
         }
+        Component::TextDisplay { content, .. } => {
+            for span in dc_markdown::inline(content) {
+                match &span.kind {
+                    dc_markdown::Kind::Emoji { id, animated, .. } => {
+                        out.push((
+                            format!("custom:{id}"),
+                            format!("https://cdn.discordapp.com/emojis/{id}.webp?size=96&quality=lossless"),
+                        ));
+                        if *animated {
+                            out.push((
+                                format!("custom-animated:{id}"),
+                                format!("https://cdn.discordapp.com/emojis/{id}.webp?size=96&animated=true"),
+                            ));
+                        }
+                    }
+                    dc_markdown::Kind::Unicode => {
+                        if let Some(file) = dc_tokens::emoji_file(&span.text) {
+                            out.push((
+                                format!("emoji:{}", span.text),
+                                format!("{}/assets/{file}", dc_proto::pin::WEBAPP_ORIGIN),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         Component::CheckpointCard { data, .. } => {
             out.extend(Root::checkpoint_card_wanted_images(data));
         }
@@ -719,16 +746,20 @@ impl Root {
                 if !rest.is_empty() {
                     parts.push(paragraph(&std::mem::take(&mut rest)));
                 }
+                let spans = dc_markdown::inline(heading);
+                let heading_key = (key.0, key.1.saturating_add(parts.len() as u32 + 1));
                 parts.push(
                     div()
-                        .text_size(px(size))
-                        .line_height(px(line_height))
-                        .font_weight(FontWeight(700.))
-                        .text_color(color("--text-strong"))
-                        .when(heading.len() < 36, |this| this.h(px(line_height)))
                         .when(!first, |this| this.mt(px(16.)))
                         .when(lines.peek().is_some(), |this| this.mb(px(8.)))
-                        .child(heading.to_owned())
+                        .child(self.embed_inline_block(
+                            &spans,
+                            super::hsla("--text-strong"),
+                            size,
+                            700.,
+                            line_height,
+                            heading_key,
+                        ))
                         .into_any_element(),
                 );
             } else {
