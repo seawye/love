@@ -71,6 +71,7 @@ const UDP_MIN_FAILURES: u32 = 10;
 pub(crate) const UDP_KEEPALIVE: Duration = Duration::from_secs(5);
 pub(crate) const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(7);
 pub(crate) const DISCOVERY_RETRY: Duration = Duration::from_millis(400);
+pub(crate) const RESUME_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const MAX_RESUMES: u8 = 4;
 pub(crate) const RESUME_WINDOW: Duration = Duration::from_secs(60);
 pub(crate) const UDP_RECONNECT_INTERVAL: Duration = Duration::from_secs(25);
@@ -135,6 +136,7 @@ pub(crate) fn close_code_is_resumable(code: u16) -> bool {
             | close::SERVER_NOT_FOUND
             | CLOSE_DISCONNECTED
             | close::SERVER_CRASH
+            | close::CALL_TERMINATED
             | 4800..=4805
     )
 }
@@ -774,6 +776,9 @@ pub(crate) async fn run(
     let mut discovery_started = Instant::now();
     let mut discovery_retry_at = Instant::now();
     let mut discovery_deadline = Instant::now();
+    let mut external_ip: Option<std::net::IpAddr> = None;
+    let mut resume_probe_deadline: Option<Instant> = None;
+    let mut resume_probe_retry_at = Instant::now();
     let mut routing_time_ms: Option<u64> = None;
     let mut ssrc = 0u32;
     let mut media_session_id: Option<String> = None;
@@ -1102,6 +1107,16 @@ pub(crate) async fn run(
                     if now >= discovery_retry_at && let Some(socket) = &udp {
                         udp_failures.send_best_effort(socket, &rtp::discovery_request(ssrc));
                         discovery_retry_at = now + DISCOVERY_RETRY;
+                    }
+                }
+                if !discovering && let Some(probe_deadline) = resume_probe_deadline {
+                    if now >= probe_deadline {
+                        warn!("voice UDP discovery probe timed out after resume; rejoining");
+                        return Err("Voice UDP path unresponsive after resume; rejoining");
+                    }
+                    if now >= resume_probe_retry_at && let Some(socket) = &udp {
+                        udp_failures.send_best_effort(socket, &rtp::discovery_request(ssrc));
+                        resume_probe_retry_at = now + DISCOVERY_RETRY;
                     }
                 }
                 if !discovering && now >= next_udp_ping && let Some(socket) = &udp {
@@ -1884,9 +1899,21 @@ pub(crate) async fn run(
                     routing_time_ms = Some(elapsed_ms);
                     log_ws_stage_ok("call", "udp_discovery", &diag_host, diag_port, elapsed_ms, None);
                     let mode = mode.ok_or("Missing voice encryption mode")?;
+                    external_ip = Some(address);
                     text_or_resume(&mut ws, &mut reconnect, transport.is_some(), signal::select_protocol(address, port, mode, &credentials.rtc_connection_id, &codecs)).await?;
                     emit(&events, Event::ProtocolSelected);
                     discovering = false;
+                    continue;
+                }
+                if resume_probe_deadline.is_some()
+                    && let Ok((address, _port)) = rtp::discovery_response(&packet[..length], ssrc)
+                {
+                    resume_probe_deadline = None;
+                    if external_ip != Some(address) {
+                        warn!("voice external UDP IP changed after resume; rejoining");
+                        return Err("Voice external UDP IP changed after resume; rejoining");
+                    }
+                    debug!("voice UDP path verified after resume");
                     continue;
                 }
                 inbound_packets += 1;
@@ -2038,7 +2065,7 @@ pub(crate) async fn run(
                             reconnect = Some("Voice socket closed; resuming");
                             continue;
                         }
-                        return Ok(if code == CLOSE_DISCONNECTED {
+                        return Ok(if matches!(code, CLOSE_DISCONNECTED | close::CALL_TERMINATED) {
                             DisconnectReason::Kicked
                         } else {
                             DisconnectReason::Closed(code)
@@ -2353,6 +2380,12 @@ pub(crate) async fn run(
                                 if dave.ready || dave.waiting {
                                     deadline = None;
                                 }
+                                if external_ip.is_some() && let Some(socket) = &udp {
+                                    let now = Instant::now();
+                                    udp_failures.send_best_effort(socket, &rtp::discovery_request(ssrc));
+                                    resume_probe_deadline = Some(now + RESUME_PROBE_TIMEOUT);
+                                    resume_probe_retry_at = now + DISCOVERY_RETRY;
+                                }
                                 text_or_resume(&mut ws, &mut reconnect, transport.is_some(), signal::speaking(send_pacer.speaking(), ssrc)).await?;
                             }
                             Some(VoiceOp::Video) => {
@@ -2523,6 +2556,7 @@ mod tests {
         assert!(!close_code_is_resumable(close::SERVER_NOT_FOUND));
         assert!(!close_code_is_resumable(CLOSE_DISCONNECTED));
         assert!(!close_code_is_resumable(close::SERVER_CRASH));
+        assert!(!close_code_is_resumable(close::CALL_TERMINATED));
         assert!(!close_code_is_resumable(4800));
         assert!(!close_code_is_resumable(4805));
         assert!(close_code_is_resumable(1000));

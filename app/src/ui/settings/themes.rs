@@ -174,13 +174,13 @@ impl Root {
         if !themes::is_active() {
             return;
         }
-        let gen = themes::generation();
+        let current_gen = themes::generation();
         let unchanged = UI_STATE.with(|s| {
             let mut st = s.borrow_mut();
-            if st.last_synced_gen == gen {
+            if st.last_synced_gen == current_gen {
                 true
             } else {
-                st.last_synced_gen = gen;
+                st.last_synced_gen = current_gen;
                 false
             }
         });

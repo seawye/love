@@ -32,7 +32,7 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use tracing::{debug, info, warn};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// `t_` in module 868: past this since the last ack, a session is not worth resuming.
 const RESUME_WINDOW: Duration = Duration::from_secs(180);
 const AUTHENTICATION_FAILED: u16 = 4004;

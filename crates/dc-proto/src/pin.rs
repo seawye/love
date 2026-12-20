@@ -6,7 +6,7 @@ use std::sync::{OnceLock, RwLock};
 
 /// The web build the live client of the same desktop version reports (`client_build_number` of
 /// `TRAFFIC/login-page-logged-out.json`); the rest of the pin is the snapshot's (`design/snapshot/BUILD`).
-pub const CLIENT_BUILD_NUMBER: u32 = 688956;
+pub const CLIENT_BUILD_NUMBER: u32 = 698700;
 pub const CLIENT_VERSION: &str = "1.0.9267";
 pub const RELEASE_CHANNEL: &str = "stable";
 /// `VERSION_HASH` in `WEB_BUILD.json`.

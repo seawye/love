@@ -61,6 +61,7 @@ pub mod close {
     pub const SERVER_NOT_FOUND: u16 = 4011;
     pub const SERVER_CRASH: u16 = 4015;
     pub const CANCELED: u16 = 4016;
+    pub const CALL_TERMINATED: u16 = 4022;
     pub const HEARTBEAT_TIMEOUT: u16 = 4800;
     pub const UNRESUMABLE: u16 = 4801;
     pub const RESET_BACKOFF: u16 = 4802;

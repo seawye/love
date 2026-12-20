@@ -22,7 +22,7 @@ const COMPACT_CURVES: &str = "X25519:P-256:P-384";
 const COMPACT_SIGALGS: &str = "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:\
                                ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:\
                                rsa_pss_rsae_sha512:rsa_pkcs1_sha512";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const WS_COMPACT_HEDGE_AFTER: Duration = Duration::from_millis(1000);
 const WS_RETRY_HEDGE_AFTER: Duration = Duration::from_millis(1500);
 const TLS_PROFILE_TTL_SECS: u64 = 14 * 24 * 60 * 60;
@@ -646,22 +646,28 @@ async fn open_with(
     } else {
         chrome_152_emulation()
     };
+    let is_loopback_ws = url.starts_with("ws://127.0.0.1")
+        || url.starts_with("ws://localhost")
+        || url.starts_with("ws://[::1]");
     let mut builder = wreq::Client::builder()
         .emulation(emulation)
-        .no_proxy()
         .tcp_nodelay(true)
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(wreq::redirect::Policy::none())
         .retry(wreq::retry::Policy::never());
+    if is_loopback_ws {
+        builder = builder.no_proxy();
+    }
     if let Some((host, addrs)) = resolved {
         builder = builder.resolve_to_addrs(host.to_owned(), addrs.iter().copied());
     } else if compact || doh_fallback_active() {
         builder = builder.dns_resolver(CompactDnsResolver::system());
     }
+    let ua = pin::user_agent();
     let mut request = builder
         .build()?
         .websocket(url)
-        .header(wreq::header::USER_AGENT, pin::USER_AGENT)
+        .header(wreq::header::USER_AGENT, ua)
         .header(wreq::header::CACHE_CONTROL, "no-cache")
         .header(wreq::header::PRAGMA, "no-cache")
         .header(wreq::header::ACCEPT_ENCODING, ACCEPT_ENCODING)

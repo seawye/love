@@ -977,8 +977,6 @@ pub(crate) const AUTO_COMPLETE_TASK_TYPES: &[&str] = &[
     "PLAY_ON_DESKTOP",
     "PLAY_ON_DESKTOP_V2",
     "STREAM_ON_DESKTOP",
-    "PLAY_ON_PLAYSTATION",
-    "PLAY_ON_XBOX",
 ];
 
 /// Enabled auto-complete task types (`autoCompleteQuestTypes`), all `false` by default.
