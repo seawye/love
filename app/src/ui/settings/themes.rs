@@ -390,9 +390,85 @@ impl Root {
                     .child(tab.label())
             }));
 
+        let accent_card = div()
+            .p(px(14.))
+            .rounded(px(10.))
+            .bg(color("--background-surface-high"))
+            .border_1()
+            .border_color(color("--border-subtle"))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight(600.))
+                            .text_color(color("--text-strong"))
+                            .child("Конструктор темы в 1 цвет"),
+                    )
+                    .child(subtle(
+                        "Выберите один акцентный цвет — клиент сам перекрасит интерфейс без возни с CSS.",
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .children(themes::ACCENT_PRESETS.iter().enumerate().map(|(i, &(name, hex_rgb))| {
+                        div()
+                            .id(SharedString::from(format!("accent-preset-{i}")))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded(px(8.))
+                            .bg(color("--background-mod-subtle"))
+                            .hover(|s| s.bg(color("--background-mod-normal")))
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                match themes::install_accent_theme(name, hex_rgb) {
+                                    Ok(_) => {
+                                        this.show_success_toast(
+                                            format!("Применена тема с акцентом «{name}»"),
+                                            cx,
+                                        );
+                                    }
+                                    Err(err) => {
+                                        this.put_app_toast(
+                                            format!("Ошибка генерации темы: {err}"),
+                                            false,
+                                            cx,
+                                        );
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .size(px(14.))
+                                    .rounded(px(7.))
+                                    .bg(gpui::rgb(hex_rgb)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(color("--text-default"))
+                                    .child(name),
+                            )
+                    })),
+            );
+
         let mut out = vec![
             heading("Темы"),
             master_row.into_any_element(),
+            accent_card.into_any_element(),
             tab_bar.into_any_element(),
             divider(),
         ];

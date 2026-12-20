@@ -620,12 +620,67 @@ pub(crate) fn retry_missing_core_fonts(cx: &mut App) {
     spawn_background_font_load(cx, None);
 }
 
+/// Persists the last successfully detected Discord web `build_number` and `client_version`
+/// in `%LOCALAPPDATA%\love\build_cache.json` so offline/slow starts still use the latest protocol.
+fn load_cached_discord_protocol_version() {
+    let Some(path) = storage::data_dir().map(|dir| dir.join("build_cache.json")) else {
+        return;
+    };
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    let build = val
+        .get("build_number")
+        .and_then(|v| v.as_u64())
+        .and_then(|n| u32::try_from(n).ok());
+    let version = val
+        .get("client_version")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    if build.is_some() || version.is_some() {
+        dc_proto::pin::update_live_version(build, version);
+    }
+}
+
+fn save_cached_discord_protocol_version(build_number: u32, client_version: &str) {
+    let Some(path) = storage::data_dir().map(|dir| dir.join("build_cache.json")) else {
+        return;
+    };
+    let payload = serde_json::json!({
+        "build_number": build_number,
+        "client_version": client_version,
+    });
+    if let Ok(bytes) = serde_json::to_vec_pretty(&payload) {
+        let _ = std::fs::write(&path, bytes);
+    }
+}
+
+fn install_crash_log_hook() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(dir) = storage::data_dir() {
+            let path = dir.join("last-crash.log");
+            let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+            let body = format!(
+                "[{ts}] Love {} panic:\n{info}\n",
+                updater::current_version()
+            );
+            let _ = std::fs::write(path, body);
+        }
+        prev(info);
+    }));
+}
+
 /// Fetches the latest Discord desktop version and web `build_number` in the background so
 /// `dc_proto::pin` stays current across Discord releases without modifying our local UI/code.
 fn spawn_discord_version_refresh() {
     if storage::is_capture_run() {
         return;
     }
+    load_cached_discord_protocol_version();
     let _ = std::thread::Builder::new()
         .name("discord-version-refresh".to_owned())
         .spawn(|| {
@@ -689,9 +744,12 @@ fn spawn_discord_version_refresh() {
 
                 if latest_build.is_some() || latest_ver.is_some() {
                     dc_proto::pin::update_live_version(latest_build, latest_ver.clone());
+                    let active_build = dc_proto::pin::client_build_number();
+                    let active_ver = dc_proto::pin::client_version();
+                    save_cached_discord_protocol_version(active_build, &active_ver);
                     tracing::info!(
-                        build_number = dc_proto::pin::client_build_number(),
-                        client_version = %dc_proto::pin::client_version(),
+                        build_number = active_build,
+                        client_version = %active_ver,
                         "Discord protocol version refreshed"
                     );
                 }
@@ -700,6 +758,7 @@ fn spawn_discord_version_refresh() {
 }
 
 fn main() -> std::process::ExitCode {
+    install_crash_log_hook();
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

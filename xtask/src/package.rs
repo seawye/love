@@ -393,6 +393,14 @@ fn key_source(public: &[u8; 32]) -> String {
     )
 }
 
+/// Syncs `app/src/release_key.rs` from `LOVE_RELEASE_KEYS` (or default key dir) before building `love.exe`.
+pub fn sync_key(repo: &Path) -> Result<()> {
+    let dir = keys_dir()?;
+    let key = signing_key(&dir)?;
+    let _ = ensure_key_source(repo, &key)?;
+    Ok(())
+}
+
 /// Makes sure the app is built with this key's public half: rewrites the key source when it differs (a first key).
 /// Whether it was written.
 pub(crate) fn ensure_key_source(repo: &Path, key: &ed25519_dalek::SigningKey) -> Result<bool> {

@@ -433,7 +433,23 @@ impl Root {
         // Not in the pinned client: PingNotifications (`plugin_hooks/ping_notifications.rs`).
         self.ping_notifications_dispatch(message, decision.desktop, cx);
         self.toast_notifications_on_message(message, cx);
-        if let Some(sound) = decision.sound {
+        if let Some(mut sound) = decision.sound {
+            if sound == "message1" {
+                let ch_id = message["channel_id"]
+                    .as_str()
+                    .and_then(|s| s.parse::<Id>().ok())
+                    .unwrap_or(0);
+                let author = &message["author"];
+                let author_id = author["id"]
+                    .as_str()
+                    .and_then(|s| s.parse::<Id>().ok())
+                    .unwrap_or(0);
+                let username = author["username"].as_str().unwrap_or("");
+                let global_name = author["global_name"].as_str();
+                if crate::couple::matches_partner(ch_id, author_id, username, global_name) {
+                    sound = "mention3";
+                }
+            }
             self.notification_sound_for_message(msg_id, sound, cx);
         }
         if deliver_flash {

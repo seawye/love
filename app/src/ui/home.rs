@@ -317,11 +317,30 @@ impl Root {
             && !self.library_active();
         let status = self.display_status(recipient.id, None);
         let in_call = self.private_call_start(dm_id).is_some();
+        let partner_guild_voice: Option<(Id, Id, String)> = self
+            .stores
+            .voice_states
+            .iter()
+            .find_map(|(&guild_id, states)| {
+                if guild_id == 0 {
+                    return None;
+                }
+                let state = states
+                    .iter()
+                    .find(|s| s.user_id == recipient.id && s.channel_id != 0)?;
+                let ch_name = self
+                    .stores
+                    .guild(guild_id)
+                    .and_then(|g| g.channels.iter().find(|c| c.id == state.channel_id))
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| "Голосовой канал".to_owned());
+                Some((guild_id, state.channel_id, ch_name))
+            });
         let typing = self
             .stores
             .typing_users(dm_id, std::time::Instant::now())
             .contains(&recipient.id);
-        let dot_color = if in_call {
+        let dot_color = if in_call || partner_guild_voice.is_some() {
             gpui::rgb(0x23A55A)
         } else {
             match status.as_ref() {
@@ -337,14 +356,22 @@ impl Root {
             .as_deref()
             .filter(|s| !s.is_empty())
             .unwrap_or(&recipient.username);
-        let tip_text = match crate::couple::together_label() {
-            Some(days) if in_call => format!("{partner_name} · В звонке · ♥ {days}"),
-            Some(days) if typing => format!("{partner_name} · Печатает... · ♥ {days}"),
-            Some(days) => format!("{partner_name} · ♥ {days}"),
-            None if in_call => format!("{partner_name} · В звонке"),
-            None if typing => format!("{partner_name} · Печатает..."),
-            None => partner_name.to_owned(),
+        let activity_suffix = if in_call {
+            Some("В звонке".to_owned())
+        } else if let Some((_, _, ref ch_name)) = partner_guild_voice {
+            Some(format!("В войсе «{ch_name}» (ПКМ — зайти)"))
+        } else if typing {
+            Some("Печатает...".to_owned())
+        } else {
+            None
         };
+        let tip_text = match (activity_suffix, crate::couple::together_label()) {
+            (Some(act), Some(days)) => format!("{partner_name} · {act} · ♥ {days}"),
+            (Some(act), None) => format!("{partner_name} · {act}"),
+            (None, Some(days)) => format!("{partner_name} · ♥ {days}"),
+            (None, None) => partner_name.to_owned(),
+        };
+        let voice_join_target = partner_guild_voice.map(|(g, c, _)| (g, c));
         let row_key = "love-couple";
         let glyph: AnyElement = if typing {
             super::typing_avatar::three_dots(3.).into_any_element()
@@ -390,6 +417,15 @@ impl Root {
                                 this.request_images();
                                 cx.notify();
                             }))
+                            .when_some(voice_join_target, |el, (g_id, ch_id)| {
+                                el.on_mouse_down(
+                                    gpui::MouseButton::Right,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.join_voice(g_id, ch_id, cx);
+                                        cx.notify();
+                                    }),
+                                )
+                            })
                             .child(glyph)
                             .child(
                                 div()

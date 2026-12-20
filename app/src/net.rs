@@ -3513,30 +3513,50 @@ fn claim_ahead(
 }
 
 /// `GET /channels/{id}/messages`, the newest page, delivered as `Update::Messages` (or `MessagesFailed`).
+/// Uses a bounded timeout + one automatic retry so channels never hang forever on gray skeleton placeholders.
 async fn load_messages(
     client: &Client,
     channel: u64,
     updates: &mpsc::UnboundedSender<Update>,
 ) -> bool {
+    const LOAD_TIMEOUT: Duration = Duration::from_secs(12);
     crate::start_trace::mark("msgs_req");
-    match newest_page(client, channel).await {
-        Ok((page, started_ms)) => {
-            crate::start_trace::mark("msgs_recv");
-            let _ = updates.send(Update::Messages {
-                channel,
-                page,
-                started_ms,
-            });
-            true
+    let mut last_err: Option<String> = None;
+    for attempt in 0..2 {
+        match tokio::time::timeout(LOAD_TIMEOUT, newest_page(client, channel)).await {
+            Ok(Ok((page, started_ms))) => {
+                crate::start_trace::mark("msgs_recv");
+                let _ = updates.send(Update::Messages {
+                    channel,
+                    page,
+                    started_ms,
+                });
+                return true;
+            }
+            Ok(Err(error)) => {
+                let msg = error.to_string();
+                let is_perm = msg.contains("403") || msg.contains("404") || msg.contains("401");
+                last_err = Some(msg);
+                if is_perm || attempt == 1 {
+                    break;
+                }
+            }
+            Err(_) => {
+                last_err = Some("request timed out after 12s".to_owned());
+                if attempt == 1 {
+                    break;
+                }
+            }
         }
-        Err(error) => {
-            warn!("loading messages failed: {error}");
-            // The channel the app reopened may be one this account lost access to: the loading
-            // screen must not wait for a page that will never come.
-            let _ = updates.send(Update::MessagesFailed { channel });
-            false
-        }
+        tokio::time::sleep(Duration::from_millis(700)).await;
     }
+    warn!(
+        channel,
+        error = last_err.as_deref().unwrap_or("unknown"),
+        "loading messages failed after retry"
+    );
+    let _ = updates.send(Update::MessagesFailed { channel });
+    false
 }
 
 /// The network session of one login, started as soon as the login is known: before the window exists at a start
@@ -4020,8 +4040,13 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                             .map(|elapsed| elapsed.as_millis() as u64)
                             .unwrap_or_default();
                         let route = format!("/channels/{channel}/messages?limit={MESSAGE_PAGE}");
-                        match client.get_hedged(&route, PAGE_HEDGE_AFTER).await {
-                            Ok(page) => {
+                        match tokio::time::timeout(
+                            Duration::from_secs(12),
+                            client.get_hedged(&route, PAGE_HEDGE_AFTER),
+                        )
+                        .await
+                        {
+                            Ok(Ok(page)) => {
                                 crate::start_trace::mark("msgs_recv");
                                 let deliver = start_page
                                     .lock()
@@ -4034,8 +4059,16 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                                     });
                                 }
                             }
-                            Err(error) => {
+                            Ok(Err(error)) => {
                                 debug!("the start page did not load: {error}");
+                                let waiting =
+                                    start_page.lock().ok().and_then(|mut slot| slot.failed());
+                                if let Some(channel) = waiting {
+                                    load_messages(&client, channel, &updates).await;
+                                }
+                            }
+                            Err(_) => {
+                                debug!("the start page timed out after 12s");
                                 let waiting =
                                     start_page.lock().ok().and_then(|mut slot| slot.failed());
                                 if let Some(channel) = waiting {
@@ -4054,12 +4087,23 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
             }
             Request::FetchMessages { spec } => {
                 tokio::spawn(async move {
-                    match client.get_hedged(&spec.route(), PAGE_HEDGE_AFTER).await {
-                        Ok(page) => {
+                    match tokio::time::timeout(
+                        Duration::from_secs(12),
+                        client.get_hedged(&spec.route(), PAGE_HEDGE_AFTER),
+                    )
+                    .await
+                    {
+                        Ok(Ok(page)) => {
                             let _ = updates.send(Update::MessagesLoaded { spec, page });
                         }
-                        Err(error) => {
+                        Ok(Err(error)) => {
                             warn!("loading messages failed: {error}");
+                            let _ = updates.send(Update::MessagesFailed {
+                                channel: spec.channel,
+                            });
+                        }
+                        Err(_) => {
+                            warn!(channel = spec.channel, "loading messages timed out after 12s");
                             let _ = updates.send(Update::MessagesFailed {
                                 channel: spec.channel,
                             });
@@ -4241,7 +4285,22 @@ pub async fn run(token: Token, updates: mpsc::UnboundedSender<Update>, requests:
                 mention_count,
                 last_viewed,
             } => {
+                static ACK_PACER: std::sync::OnceLock<
+                    tokio::sync::Mutex<Option<std::time::Instant>>,
+                > = std::sync::OnceLock::new();
                 tokio::spawn(async move {
+                    let gate = ACK_PACER.get_or_init(|| tokio::sync::Mutex::new(None));
+                    {
+                        let mut last = gate.lock().await;
+                        if let Some(prev) = *last {
+                            let min_gap = Duration::from_millis(400);
+                            let elapsed = prev.elapsed();
+                            if elapsed < min_gap {
+                                tokio::time::sleep(min_gap - elapsed).await;
+                            }
+                        }
+                        *last = Some(std::time::Instant::now());
+                    }
                     let route = format!("/channels/{channel}/messages/{message}/ack");
                     let body = if manual {
                         json!({"manual": true, "mention_count": mention_count})

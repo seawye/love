@@ -117,6 +117,9 @@ jobs:
           } else {
             Write-Host "::warning::secrets.LOVE_RELEASE_SEED is not set; xtask will generate an ephemeral key (auto-updater signature verification between releases requires LOVE_RELEASE_SEED)."
           }
+          $env:LOVE_RELEASE_KEYS = $keyDir
+          cargo xtask sync-key
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build love.exe and dc-setup
         shell: pwsh

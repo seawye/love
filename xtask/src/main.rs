@@ -43,6 +43,7 @@ fn main() -> Result<()> {
         ["parity-map", rest @ ..] => parity_map::run(&repo_root(), rest),
         ["drift", rest @ ..] => drift::run(&repo_root(), rest),
         ["package", "--check"] => package::check(&repo_root()),
+        ["sync-key"] => package::sync_key(&repo_root()),
         ["package", rest @ ..] => package::run_args(&repo_root(), rest),
         ["package-linux", rest @ ..] => package_linux::run_args(&repo_root(), rest),
         ["perf", rest @ ..] => perf::run(&repo_root(), rest),

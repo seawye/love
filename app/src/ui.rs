@@ -5355,6 +5355,21 @@ impl Root {
             }
         }
         last_channel::start_recording();
+        if let Some(partner_dm_id) = self.stores.private_channels.iter().find_map(|dm| {
+            let user = self.stores.dm_recipient(dm)?;
+            crate::couple::matches_partner(
+                dm.id,
+                user.id,
+                &user.username,
+                user.global_name.as_deref(),
+            )
+            .then_some(dm.id)
+        }) && self.channel != Some(partner_dm_id)
+        {
+            let _ = self.requests.send(Request::WarmMessages {
+                channel: partner_dm_id,
+            });
+        }
         self.request_images();
         self.request_emoji_button();
         self.request_frecency();

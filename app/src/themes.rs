@@ -1013,6 +1013,42 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
 
 // ---- Theme Store (Curated Vencord/GitHub Catalog + BetterDiscord Store API) ----
 
+pub const ACCENT_PRESETS: &[(&str, u32)] = &[
+    ("Розовый", 0xEB4572),
+    ("Малиновый", 0xE11D48),
+    ("Фиолетовый", 0x9B5DE5),
+    ("Индиго", 0x5865F2),
+    ("Небесный", 0x38BDF8),
+    ("Мятный", 0x2DD4BF),
+    ("Изумрудный", 0x22C55E),
+    ("Золотой", 0xF59E0B),
+    ("Персиковый", 0xFB7185),
+    ("Красный", 0xEF4444),
+];
+
+/// Generates and activates a cohesive dark theme tinted by a single 24-bit RGB accent color.
+pub fn install_accent_theme(label: &str, rgb: u32) -> Result<String, String> {
+    let r = ((rgb >> 16) & 0xFF) as f32;
+    let g = ((rgb >> 8) & 0xFF) as f32;
+    let b = (rgb & 0xFF) as f32;
+    let mix = |base: f32, tint: f32, amount: f32| -> u8 {
+        (base * (1.0 - amount) + tint * amount).round().clamp(0.0, 255.0) as u8
+    };
+    let hex = |rr: u8, gg: u8, bb: u8| format!("#{rr:02x}{gg:02x}{bb:02x}");
+    let brand = hex(r as u8, g as u8, b as u8);
+    let brand_dark = hex(mix(0.0, r, 0.82), mix(0.0, g, 0.82), mix(0.0, b, 0.82));
+    let link = hex(mix(255.0, r, 0.72), mix(255.0, g, 0.72), mix(255.0, b, 0.72));
+    let bg_lowest = hex(mix(14.0, r, 0.05), mix(14.0, g, 0.05), mix(18.0, b, 0.05));
+    let bg_lower = hex(mix(20.0, r, 0.06), mix(20.0, g, 0.06), mix(25.0, b, 0.06));
+    let bg_low = hex(mix(26.0, r, 0.07), mix(26.0, g, 0.07), mix(32.0, b, 0.07));
+    let surface_high = hex(mix(36.0, r, 0.08), mix(36.0, g, 0.08), mix(44.0, b, 0.08));
+    let surface_higher = hex(mix(46.0, r, 0.09), mix(46.0, g, 0.09), mix(56.0, b, 0.09));
+    let css = format!(
+        "/**\n * @name Акцент: {label}\n * @author Love\n * @version 1.0\n * @description Тема, собранная из одного акцентного цвета ({brand}).\n */\n:root {{\n  --brand-500: {brand};\n  --brand-560: {brand_dark};\n  --background-brand: {brand};\n  --background-base-lowest: {bg_lowest};\n  --background-base-lower: {bg_lower};\n  --background-base-low: {bg_low};\n  --background-surface-high: {surface_high};\n  --background-surface-higher: {surface_higher};\n  --text-link: {link};\n}}\n"
+    );
+    install_local_theme("love-accent", &css)
+}
+
 pub fn builtin_theme_css(slug: &str) -> Option<&'static str> {
     match slug {
         "discord-2026-ash" => Some(
