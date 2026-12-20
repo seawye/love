@@ -158,7 +158,7 @@ pub(super) fn age_label(now_ms: u64, then_ms: u64) -> String {
         86400..2_592_000 => format!("{}d ago", seconds / 86400),
         2_592_000..31_104_000 => ">30d ago".to_owned(),
         _ => chrono::DateTime::from_timestamp_millis(then_ms as i64)
-            .map(|time| time.format("%B %-d, %Y").to_string())
+            .map(|time| super::dates::format_date_long(&time))
             .unwrap_or_default(),
     }
 }

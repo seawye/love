@@ -1015,6 +1015,18 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
 
 pub fn builtin_theme_css(slug: &str) -> Option<&'static str> {
     match slug {
+        "discord-2026-ash" => Some(
+            "/**\n * @name Discord 2026 — Ash\n * @author Love\n * @version 1.0\n * @description Актуальная тёмная палитра Discord Visual Refresh (Ash) с чистым контрастом.\n */\n:root {\n  --brand-500: #5865f2;\n  --brand-560: #4752c4;\n  --background-base-lowest: #1e1f22;\n  --background-base-lower: #2b2d31;\n  --background-base-low: #313338;\n  --background-surface-high: #383a40;\n  --background-surface-higher: #404249;\n  --background-brand: #5865f2;\n  --text-strong: #f2f3f5;\n  --text-default: #dbdee1;\n  --text-muted: #949ba4;\n  --text-link: #00a8fc;\n}\n",
+        ),
+        "discord-2026-onyx" => Some(
+            "/**\n * @name Discord 2026 — Onyx\n * @author Love\n * @version 1.0\n * @description Глубокая современная палитра Onyx с мягкими контрастными панелями.\n */\n:root {\n  --brand-500: #5865f2;\n  --brand-560: #4752c4;\n  --background-base-lowest: #090a0d;\n  --background-base-lower: #111216;\n  --background-base-low: #16181d;\n  --background-surface-high: #1e2027;\n  --background-surface-higher: #262932;\n  --background-brand: #5865f2;\n  --text-strong: #f3f4f6;\n  --text-default: #d8dce3;\n  --text-muted: #8b929e;\n  --text-link: #58a6ff;\n}\n",
+        ),
+        "midnight-glass-2026" => Some(
+            "/**\n * @name Midnight Glass (2026)\n * @author Love\n * @version 1.0\n * @description Минималистичный тёмный графит с мягким индиго-акцентом и чистыми слоями.\n */\n:root {\n  --brand-500: #7289da;\n  --brand-560: #5b73c7;\n  --background-base-lowest: #0d0f14;\n  --background-base-lower: #12151c;\n  --background-base-low: #171b24;\n  --background-surface-high: #1f2430;\n  --background-surface-higher: #282e3d;\n  --background-brand: #7289da;\n  --text-strong: #eef1f7;\n  --text-default: #cfd6e6;\n  --text-muted: #8791a8;\n  --text-link: #7dc4e4;\n}\n",
+        ),
+        "sakura-night" => Some(
+            "/**\n * @name Sakura Night\n * @author Love\n * @version 1.0\n * @description Нежная ночная палитра с пастельно-розовыми акцентами.\n */\n:root {\n  --brand-500: #f472b6;\n  --brand-560: #ec4899;\n  --background-base-lowest: #120e14;\n  --background-base-lower: #18131b;\n  --background-base-low: #1f1923;\n  --background-surface-high: #29212f;\n  --background-surface-higher: #342a3c;\n  --background-brand: #f472b6;\n  --text-strong: #fce7f3;\n  --text-default: #e9d5e4;\n  --text-muted: #a78fa3;\n  --text-link: #f9a8d4;\n}\n",
+        ),
         "love-pink" => Some(
             "/**\n * @name Love Pink\n * @author Love\n * @version 1.0\n * @description Тёмная тема с мягкими розовыми акцентами.\n */\n:root {\n  --brand-500: #eb4572;\n  --brand-560: #d63864;\n  --background-base-lowest: #110d12;\n  --background-base-lower: #171219;\n  --background-base-low: #1d1720;\n  --background-surface-high: #261e2a;\n  --background-surface-higher: #2f2534;\n  --background-brand: #eb4572;\n  --text-link: #ff7aa2;\n}\n",
         ),
@@ -1040,6 +1052,38 @@ pub fn builtin_theme_css(slug: &str) -> Option<&'static str> {
 pub fn curated_store_entries() -> Vec<StoreEntry> {
     type CuratedRow = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static [&'static str]);
     let entries: &[CuratedRow] = &[
+        (
+            "discord-2026-ash",
+            "Discord 2026 — Ash",
+            "Love",
+            "Актуальная тёмная палитра Discord Visual Refresh (мгновенно офлайн).",
+            "builtin://discord-2026-ash",
+            &["Discord 2026", "Встроенная", "Тёмная"],
+        ),
+        (
+            "discord-2026-onyx",
+            "Discord 2026 — Onyx",
+            "Love",
+            "Глубокая современная палитра Onyx с мягкими панелями (мгновенно офлайн).",
+            "builtin://discord-2026-onyx",
+            &["Discord 2026", "Встроенная", "Тёмная"],
+        ),
+        (
+            "midnight-glass-2026",
+            "Midnight Glass (2026)",
+            "Love",
+            "Минималистичный тёмный графит с мягким индиго-акцентом (мгновенно офлайн).",
+            "builtin://midnight-glass-2026",
+            &["Discord 2026", "Встроенная", "Тёмная"],
+        ),
+        (
+            "sakura-night",
+            "Sakura Night",
+            "Love",
+            "Нежная ночная палитра с пастельно-розовыми акцентами (мгновенно офлайн).",
+            "builtin://sakura-night",
+            &["Встроенная", "Пастель", "Love"],
+        ),
         (
             "love-pink",
             "Love Pink",

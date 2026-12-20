@@ -177,10 +177,7 @@ pub(super) fn established(guild: Id) -> String {
         .map(|date| {
             dc_intl::t!(
                 "zb2Q56",
-                createdAtDate = date
-                    .with_timezone(&chrono::Local)
-                    .format("%b %Y")
-                    .to_string()
+                createdAtDate = super::dates::format_month_year_short(&date.with_timezone(&chrono::Local))
             )
         })
         .unwrap_or_default()

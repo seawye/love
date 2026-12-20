@@ -1239,11 +1239,7 @@ pub(crate) fn clip_overflow_label(extra: usize) -> String {
 /// Formats an ISO-8601 `clip_created_at` date as `MMM D, YYYY` for `478531` metadata.
 fn format_clip_date(raw: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(raw)
-        .map(|dt| {
-            dt.with_timezone(&chrono::Local)
-                .format("%b %-d, %Y")
-                .to_string()
-        })
+        .map(|dt| super::dates::format_date_short(&dt.with_timezone(&chrono::Local)))
         .unwrap_or_else(|_| raw.to_owned())
 }
 

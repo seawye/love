@@ -263,7 +263,7 @@ fn detail_rows(game: &Value) -> Vec<(&'static str, String)> {
         .as_str()
         .and_then(|date| chrono::DateTime::parse_from_rfc3339(date).ok())
         // moment's `LL` in English: "June 29, 2020".
-        .map(|date| date.format("%B %-d, %Y").to_string())
+        .map(|date| super::dates::format_date_long(&date))
         .unwrap_or_else(|| "-".to_owned());
     vec![
         (

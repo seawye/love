@@ -245,7 +245,7 @@ pub(in crate::ui) fn profile_date(value: &str) -> Option<String> {
                 .ok()
                 .map(|date| date.date())
         })?;
-    Some(local.format("%b %-d, %Y").to_string())
+    Some(super::dates::format_date_short(&local))
 }
 
 /// Whether `body["guild_member"]` belongs to `open_guild` and should be merged into `MemberStore`.

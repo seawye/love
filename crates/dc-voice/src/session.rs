@@ -2380,6 +2380,7 @@ pub(crate) async fn run(
                                 if dave.ready || dave.waiting {
                                     deadline = None;
                                 }
+                                receivers.request_all_keyframes();
                                 if external_ip.is_some() && let Some(socket) = &udp {
                                     let now = Instant::now();
                                     udp_failures.send_best_effort(socket, &rtp::discovery_request(ssrc));

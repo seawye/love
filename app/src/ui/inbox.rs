@@ -1740,7 +1740,7 @@ impl Root {
                 )
                 .into_any_element(),
         );
-        let date = first.local_time().format("%B %-d, %Y").to_string();
+        let date = super::dates::format_date_long(&first.local_time());
         Some(
             div()
                 .mb(px(16.))

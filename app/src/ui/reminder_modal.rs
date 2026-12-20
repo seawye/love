@@ -98,7 +98,7 @@ impl Root {
                         .child("*"),
                 )
         };
-        let date_text = state.date.format("%b %-d, %Y").to_string();
+        let date_text = super::dates::format_date_short(&state.date);
         let time_text = state.time.map(time_label);
         let date_field = field("reminder-date", state.calendar_open)
             .px(px(12.))
@@ -366,13 +366,17 @@ impl Root {
                         .line_height(px(20.))
                         .font_weight(FontWeight(600.))
                         .text_color(color("--text-strong"))
-                        .child(month.format("%B %Y").to_string().to_uppercase())
+                        .child(super::dates::format_month_year_long(&month).to_uppercase())
                         .when(can_go_back, |this| this.child(nav("calendar-back", true)))
                         .child(nav("calendar-next", false)),
                 )
                 .child(
                     div().flex().mb(px(10.)).children(
-                        ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+                        (if super::dates::is_russian() {
+                            ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
+                        } else {
+                            ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+                        })
                             .into_iter()
                             .map(|name| {
                                 div()

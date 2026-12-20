@@ -288,11 +288,7 @@ fn aspect(media: &Picture) -> f64 {
 /// `LL`: "November 14, 2026", in local time.
 fn long_date(timestamp: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(timestamp)
-        .map(|time| {
-            time.with_timezone(&chrono::Local)
-                .format("%B %-d, %Y")
-                .to_string()
-        })
+        .map(|time| super::dates::format_date_long(&time.with_timezone(&chrono::Local)))
         .unwrap_or_default()
 }
 

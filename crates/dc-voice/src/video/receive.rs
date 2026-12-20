@@ -76,6 +76,8 @@ struct Source {
     window: Window,
     /// The decoder or the depacketizer lost the reference chain; only a keyframe restarts the picture.
     awaiting: bool,
+    /// Soft keyframe refresh (e.g. after stall/resume): sends PLI without discarding predicted frames.
+    refresh: bool,
     /// Keyframe requests and freeze resyncs are held while frames cannot be decrypted by DAVE.
     decrypt_held: bool,
     last_undecryptable: Option<Instant>,
@@ -110,6 +112,7 @@ impl Source {
             window: Window::default(),
             // A decoder cannot start from a delta picture.
             awaiting: true,
+            refresh: false,
             decrypt_held: false,
             last_undecryptable: None,
             last_pli: None,
@@ -778,6 +781,14 @@ impl Receivers {
         }
     }
 
+    /// Requests a keyframe for every announced source without gating predicted frames.
+    pub fn request_all_keyframes(&mut self) {
+        for source in &mut self.sources {
+            source.refresh = true;
+            source.last_pli = None;
+        }
+    }
+
     /// An undecryptable picture breaks the reference chain, but PLIs and freeze resyncs are held
     /// until decryption recovers (or DAVE rotates epoch / the hold goes stale), avoiding a 200 ms
     /// PLI storm for keyframes that could not be decrypted yet.
@@ -831,6 +842,7 @@ impl Receivers {
         }
         if keyframe {
             source.awaiting = false;
+            source.refresh = false;
             source.keyframes_accepted += 1;
             source.last_keyframe = Some(Instant::now());
             return true;
@@ -868,7 +880,7 @@ impl Receivers {
                 source.nacks += 1;
                 out.push(nack);
             }
-            if source.awaiting
+            if (source.awaiting || source.refresh)
                 && !self.paused
                 && !source.decrypt_held
                 && source
