@@ -264,7 +264,7 @@ impl Root {
                                         .bg(if active {
                                             color("--background-mod-strong")
                                         } else {
-                                            gpui::transparent_black()
+                                            gpui::rgba(0x00000000)
                                         })
                                         .text_size(px(13.))
                                         .line_height(px(16.))

@@ -476,7 +476,10 @@ impl Root {
                             .text_color(color("--text-muted"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 themes::set_master_enabled(false);
-                                this.show_success_toast("Тема сброшена на стандартную", cx);
+                                this.show_success_toast(
+                                    "Тема сброшена на стандартную".to_owned(),
+                                    cx,
+                                );
                                 cx.notify();
                             }))
                             .child("Сбросить тему"),
