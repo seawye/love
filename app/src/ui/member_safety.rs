@@ -12,7 +12,7 @@
 //! Not drawn: the join-request tabs of a server with manual approval, the row's Add Roles and the Mod View sidebar.
 
 use super::member_filters::FilterMenu;
-use super::server_members::{MEMBERS_PREFIX, from_now};
+use super::server_members::{MEMBERS_PREFIX, MemberSafetyTab, from_now};
 use super::{Root, avatar_source, color, icon};
 use crate::parity::Parity;
 use crate::ui::settings::client_theme::solid;
@@ -193,8 +193,297 @@ impl Root {
         )
     }
 
+    pub(super) fn fetch_join_requests(&mut self, guild: Id, tab: MemberSafetyTab) {
+        let Some(status) = tab.status_param() else {
+            return;
+        };
+        let key = format!("{MEMBERS_PREFIX}requests:{guild}:{status}");
+        let _ = self.requests.send(crate::net::Request::Rest {
+            key: Some(key),
+            method: reqwest::Method::GET,
+            route: format!("/guilds/{guild}/requests?status={status}&limit=50"),
+            body: None,
+        });
+    }
+
+    fn member_safety_requests_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(view) = self.member_view.as_ref() else {
+            return div().into_any_element();
+        };
+        let guild = view.guild;
+        let tab = view.tab;
+        let Some(status) = tab.status_param() else {
+            return div().into_any_element();
+        };
+        let ru = super::dates::is_russian();
+        let key = format!("{MEMBERS_PREFIX}requests:{guild}:{status}");
+        let report = self.fetched.get(&key);
+        let loading = report.is_none();
+        let failed = report.is_some_and(|r| r["ok"].as_bool() == Some(false));
+        let rows: Vec<Value> = report
+            .and_then(|r| {
+                r["body"]["guild_join_requests"]
+                    .as_array()
+                    .or_else(|| r["body"].as_array())
+                    .cloned()
+            })
+            .unwrap_or_default();
+        let now = chrono::Utc::now().timestamp();
+        let title = match (tab, ru) {
+            (MemberSafetyTab::Pending, true) => "Заявки на вступление (ожидание)",
+            (MemberSafetyTab::Rejected, true) => "Отклонённые заявки",
+            (MemberSafetyTab::Approved, true) => "Одобренные заявки",
+            (MemberSafetyTab::Pending, false) => "Pending Applications",
+            (MemberSafetyTab::Rejected, false) => "Rejected Applications",
+            (MemberSafetyTab::Approved, false) => "Approved Applications",
+            _ => "",
+        };
+
+        let body_el: AnyElement = if loading {
+            div()
+                .py(px(28.))
+                .flex()
+                .justify_center()
+                .text_size(px(14.))
+                .text_color(color("--text-muted"))
+                .child(if ru {
+                    "Загрузка заявок..."
+                } else {
+                    "Loading applications..."
+                })
+                .into_any_element()
+        } else if failed {
+            let err_msg = report
+                .and_then(|r| r["body"]["message"].as_str())
+                .unwrap_or(if ru {
+                    "Не удалось загрузить заявки (возможно, нет прав или на сервере выключена ручная проверка)."
+                } else {
+                    "Failed to load applications."
+                });
+            div()
+                .py(px(28.))
+                .px(px(16.))
+                .flex()
+                .justify_center()
+                .text_size(px(14.))
+                .text_color(color("--text-muted"))
+                .child(err_msg.to_owned())
+                .into_any_element()
+        } else if rows.is_empty() {
+            div()
+                .py(px(28.))
+                .flex()
+                .justify_center()
+                .text_size(px(14.))
+                .text_color(color("--text-muted"))
+                .child(if ru {
+                    "В этой категории пока нет заявок."
+                } else {
+                    "No applications in this category."
+                })
+                .into_any_element()
+        } else {
+            let items: Vec<AnyElement> = rows
+                .into_iter()
+                .map(|entry| {
+                    let req_id = entry["id"]
+                        .as_str()
+                        .and_then(|s| s.parse::<Id>().ok())
+                        .unwrap_or(0);
+                    let user = &entry["user"];
+                    let username = user["username"].as_str().unwrap_or("unknown").to_owned();
+                    let display = user["global_name"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&username)
+                        .to_owned();
+                    let created_ago = entry["created_at"]
+                        .as_str()
+                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                        .map(|dt| from_now(now - dt.timestamp()))
+                        .unwrap_or_default();
+                    let rej_reason = entry["rejection_reason"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned);
+                    let name_for_modal = display.clone();
+                    let actions: Option<AnyElement> = (tab == MemberSafetyTab::Pending && req_id != 0)
+                        .then(|| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("jr-approve-{req_id}")))
+                                        .h(px(30.))
+                                        .px(px(12.))
+                                        .rounded(px(6.))
+                                        .bg(color("--status-positive"))
+                                        .cursor_pointer()
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight(600.))
+                                        .text_color(color("--white"))
+                                        .child(if ru { "Одобрить" } else { "Approve" })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let _ = this
+                                                .requests
+                                                .send(approve_join_request_request(guild, req_id));
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("jr-reject-{req_id}")))
+                                        .h(px(30.))
+                                        .px(px(12.))
+                                        .rounded(px(6.))
+                                        .bg(color("--control-critical-secondary-background-default"))
+                                        .border_1()
+                                        .border_color(color("--control-critical-secondary-border-default"))
+                                        .cursor_pointer()
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight(600.))
+                                        .text_color(color("--control-critical-secondary-text-default"))
+                                        .child(if ru { "Отклонить" } else { "Reject" })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.join_request_reject_modal =
+                                                Some(JoinRequestRejectModalState {
+                                                    guild_id: guild,
+                                                    request_id: req_id,
+                                                    applicant_name: name_for_modal.clone(),
+                                                    reason: String::new(),
+                                                    submitting: false,
+                                                });
+                                            cx.notify();
+                                        })),
+                                )
+                                .into_any_element()
+                        });
+
+                    div()
+                        .py(px(10.))
+                        .px(px(12.))
+                        .border_t_1()
+                        .border_color(gpui::rgba(0x97979f14))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .text_size(px(14.))
+                                                .font_weight(FontWeight(600.))
+                                                .text_color(color("--text-strong"))
+                                                .child(display),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .text_color(color("--text-muted"))
+                                                .child(format!("@{username}")),
+                                        )
+                                        .when(!created_ago.is_empty(), |d| {
+                                            d.child(
+                                                div()
+                                                    .text_size(px(12.))
+                                                    .text_color(color("--text-subtle"))
+                                                    .child(format!("· {created_ago}")),
+                                            )
+                                        }),
+                                )
+                                .when_some(rej_reason, |d, reason| {
+                                    d.child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(color("--text-muted"))
+                                            .child(if ru {
+                                                format!("Причина: {reason}")
+                                            } else {
+                                                format!("Reason: {reason}")
+                                            }),
+                                    )
+                                }),
+                        )
+                        .children(actions)
+                        .into_any_element()
+                })
+                .collect();
+            div().flex().flex_col().children(items).into_any_element()
+        };
+
+        div()
+            .w_full()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(gpui::rgba(0x97979f1f))
+            .bg(solid("--background-base-low"))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(48.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight(500.))
+                            .text_color(color("--text-strong"))
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .id("member-safety-requests-refresh")
+                            .h(px(30.))
+                            .px(px(12.))
+                            .rounded(px(6.))
+                            .bg(color("--background-mod-subtle"))
+                            .hover(|s| s.bg(color("--background-mod-normal")))
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight(500.))
+                            .text_color(color("--text-default"))
+                            .child(if ru { "Обновить" } else { "Refresh" })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.fetch_join_requests(guild, tab);
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(body_el)
+            .into_any_element()
+    }
+
     /// The header and the card, in the place of the chat.
     pub(super) fn member_safety_view(&self, cx: &mut Context<Self>) -> AnyElement {
+        let active_tab = self
+            .member_view
+            .as_ref()
+            .map_or(MemberSafetyTab::All, |v| v.tab);
+        let active_guild = self.member_view.as_ref().map(|v| v.guild);
+        let ru = super::dates::is_russian();
         div()
             .parity("chat")
             .flex()
@@ -239,44 +528,45 @@ impl Root {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .children(
-                                if super::dates::is_russian() {
-                                    [
-                                        ("Все участники", true),
-                                        ("Ожидание", false),
-                                        ("Отклонено", false),
-                                        ("Одобрено", false),
-                                    ]
-                                } else {
-                                    [
-                                        ("All Members", true),
-                                        ("Pending", false),
-                                        ("Rejected", false),
-                                        ("Approved", false),
-                                    ]
-                                }
-                                .into_iter()
-                                .map(|(label, active)| {
-                                    div()
-                                        .px(px(10.))
-                                        .py(px(5.))
-                                        .rounded(px(8.))
-                                        .bg(if active {
-                                            color("--background-mod-strong")
-                                        } else {
-                                            gpui::rgba(0x00000000)
-                                        })
-                                        .text_size(px(13.))
-                                        .line_height(px(16.))
-                                        .font_weight(FontWeight(if active { 600. } else { 500. }))
-                                        .text_color(color(if active {
-                                            "--text-strong"
-                                        } else {
-                                            "--interactive-text-default"
-                                        }))
-                                        .child(label)
-                                }),
-                            ),
+                            .children(MemberSafetyTab::ALL.into_iter().map(|tab| {
+                                let active = tab == active_tab;
+                                div()
+                                    .id(SharedString::from(format!("member-safety-tab-{tab:?}")))
+                                    .px(px(10.))
+                                    .py(px(5.))
+                                    .rounded(px(8.))
+                                    .cursor_pointer()
+                                    .bg(if active {
+                                        color("--background-mod-strong")
+                                    } else {
+                                        gpui::rgba(0x00000000)
+                                    })
+                                    .when(!active, |d| {
+                                        d.hover(|s| s.bg(color("--background-mod-subtle")))
+                                    })
+                                    .text_size(px(13.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight(if active { 600. } else { 500. }))
+                                    .text_color(color(if active {
+                                        "--text-strong"
+                                    } else {
+                                        "--interactive-text-default"
+                                    }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(view) = this.member_view.as_mut() {
+                                            view.tab = tab;
+                                        }
+                                        if let Some(g) = active_guild {
+                                            if tab == MemberSafetyTab::All {
+                                                this.search_members(g, "");
+                                            } else {
+                                                this.fetch_join_requests(g, tab);
+                                            }
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(tab.label(ru))
+                            })),
                     ),
             )
             .child(
@@ -295,7 +585,11 @@ impl Root {
                             self.guild_raid_alert_banner(v.guild, "member-safety", cx)
                         }),
                     )
-                    .child(self.member_safety_card(cx)),
+                    .child(if active_tab == MemberSafetyTab::All {
+                        self.member_safety_card(cx)
+                    } else {
+                        self.member_safety_requests_card(cx)
+                    }),
             )
             .children(
                 self.member_view

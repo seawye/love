@@ -864,6 +864,41 @@ impl Root {
             &together_preview,
             field_box(&self.settings_extra.mods.couple_since),
         ));
+        let upd_state = crate::updater::state();
+        let upd_desc = match &upd_state {
+            crate::updater::State::NotAvailable => {
+                format!("Текущая версия: Love v{}. Нажмите, чтобы проверить обновления вручную.", crate::updater::current_version())
+            }
+            crate::updater::State::Downloading { .. } => {
+                "Загружается обновление Love...".to_owned()
+            }
+            crate::updater::State::Ready { version, .. } => {
+                format!("Обновление v{version} скачано и готово к установке! Нажмите иконку загрузки в шапке.")
+            }
+        };
+        let update_check_btn = div()
+            .id("love-manual-update-check")
+            .h(px(32.))
+            .px(px(14.))
+            .rounded(px(8.))
+            .bg(color("--background-brand"))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .text_size(px(13.))
+            .font_weight(FontWeight(600.))
+            .text_color(color("--white"))
+            .child("Проверить обновления")
+            .on_click(cx.listener(|this, _, _, cx| {
+                let started = crate::updater::request_check();
+                if started {
+                    this.show_success_toast("Проверка обновлений запущена…".to_owned(), cx);
+                } else {
+                    this.put_app_toast("Проверка или загрузка уже выполняется".to_owned(), false, cx);
+                }
+                cx.notify();
+            }))
+            .into_any_element();
         vec![
             heading("Для двоих ♥"),
             div()
@@ -880,6 +915,9 @@ impl Root {
                 .gap(px(24.))
                 .children(overview)
                 .into_any_element(),
+            divider(),
+            heading("Обновления"),
+            row("Версия Love", &upd_desc, update_check_btn),
         ]
     }
 

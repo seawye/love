@@ -48,9 +48,45 @@ const SORTS: [(&str, u64); 4] = [
     ("Joined Discord (Oldest first)", 4),
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum MemberSafetyTab {
+    #[default]
+    All,
+    Pending,
+    Rejected,
+    Approved,
+}
+
+impl MemberSafetyTab {
+    pub(super) const ALL: [Self; 4] = [Self::All, Self::Pending, Self::Rejected, Self::Approved];
+
+    pub(super) fn status_param(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Pending => Some("SUBMITTED"),
+            Self::Rejected => Some("REJECTED"),
+            Self::Approved => Some("APPROVED"),
+        }
+    }
+
+    pub(super) fn label(self, ru: bool) -> &'static str {
+        match (self, ru) {
+            (Self::All, true) => "Все участники",
+            (Self::Pending, true) => "Ожидание",
+            (Self::Rejected, true) => "Отклонено",
+            (Self::Approved, true) => "Одобрено",
+            (Self::All, false) => "All Members",
+            (Self::Pending, false) => "Pending",
+            (Self::Rejected, false) => "Rejected",
+            (Self::Approved, false) => "Approved",
+        }
+    }
+}
+
 pub(crate) struct MemberView {
     pub(super) guild: Id,
     pub(super) state: MembersState,
+    pub(super) tab: MemberSafetyTab,
 }
 
 /// Module 856768 / 333179: Bulk Ban confirmation dialog state (`POST /guilds/{g}/bulk-ban/v2`).
@@ -404,12 +440,41 @@ fn es_cursor_for_entry(entry: &Value) -> Option<Value> {
     }))
 }
 
-/// Relative times as the table's cells read: "12 hrs ago", "3 years ago", with moment's rounding thresholds.
+/// Relative times as the table's cells read: "12 hrs ago", "3 years ago" (or localized RU), with moment's rounding thresholds.
 pub(super) fn from_now(seconds: i64) -> String {
     let seconds = seconds.max(0) as f64;
     let round = |unit: f64| (seconds / unit).round() as i64;
     let (minutes, hours, days) = (round(60.), round(3600.), round(86400.));
     let months = round(86400. * 30.4375);
+    if super::dates::is_russian() {
+        let years = round(86400. * 365.25).max(1);
+        let year_word = |n: i64| {
+            let m100 = n.abs() % 100;
+            let m10 = n.abs() % 10;
+            if (11..=14).contains(&m100) {
+                "лет"
+            } else if m10 == 1 {
+                "год"
+            } else if (2..=4).contains(&m10) {
+                "года"
+            } else {
+                "лет"
+            }
+        };
+        return if seconds < 45. {
+            "только что".to_owned()
+        } else if minutes < 45 {
+            format!("{} мин. назад", minutes.max(1))
+        } else if hours < 22 {
+            format!("{} ч. назад", hours.max(1))
+        } else if days < 26 {
+            format!("{} дн. назад", days.max(1))
+        } else if months < 11 {
+            format!("{} мес. назад", months.max(1))
+        } else {
+            format!("{years} {} назад", year_word(years))
+        };
+    }
     let plural = |n: i64, one: &str, many: &str| {
         if n == 1 {
             format!("1 {one} ago")
@@ -645,7 +710,11 @@ impl Root {
     /// The channel list's Members row: the server's Members view replaces the chat.
     pub(super) fn open_member_view(&mut self, guild: Id, cx: &mut Context<Self>) {
         let state = Self::new_members_state(guild, cx);
-        self.member_view = Some(MemberView { guild, state });
+        self.member_view = Some(MemberView {
+            guild,
+            state,
+            tab: MemberSafetyTab::All,
+        });
         self.search_members(guild, "");
         cx.notify();
     }
@@ -784,6 +853,10 @@ impl Root {
         let Some(rest) = key.strip_prefix(MEMBERS_PREFIX) else {
             return;
         };
+        if rest.starts_with("requests:") {
+            cx.notify();
+            return;
+        }
         if key.starts_with(INVITES_PREFIX) {
             let codes = self.fetched.get(key).map(invite_codes).unwrap_or_default();
             if let Some(state) = self.members_state_mut() {

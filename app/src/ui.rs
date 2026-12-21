@@ -4720,6 +4720,36 @@ impl Root {
                     self.bulk_ban_answered(&key, &body, cx);
                     return;
                 }
+                if key.starts_with("join-request:approve:")
+                    || key.starts_with("join-request:reject:")
+                {
+                    let ok = body["ok"].as_bool() == Some(true);
+                    let approved = key.starts_with("join-request:approve:");
+                    let msg = if ok {
+                        if approved {
+                            "Заявка одобрена".to_owned()
+                        } else {
+                            "Заявка отклонена".to_owned()
+                        }
+                    } else {
+                        body["body"]["message"]
+                            .as_str()
+                            .unwrap_or("Не удалось обработать заявку")
+                            .to_owned()
+                    };
+                    if ok {
+                        self.show_success_toast(msg, cx);
+                    } else {
+                        self.put_app_toast(msg, false, cx);
+                    }
+                    if let Some((g, tab)) = self.member_view.as_ref().map(|v| (v.guild, v.tab))
+                        && tab != server_members::MemberSafetyTab::All
+                    {
+                        self.fetch_join_requests(g, tab);
+                    }
+                    cx.notify();
+                    return;
+                }
                 if key.starts_with(server_members::MEMBERS_PREFIX) {
                     self.fetched.insert(key.clone(), body.clone());
                     self.members_fetched(&key, cx);
