@@ -890,13 +890,16 @@ pub fn parse_home(body: &serde_json::Value) -> Home {
 
 /// `{collections:[...], total}` of the catalog read.
 pub fn parse_collections(body: &serde_json::Value) -> (Vec<Category>, u64) {
-    (
-        body["collections"]
-            .as_array()
-            .map(|list| list.iter().map(parse_category).collect())
-            .unwrap_or_default(),
-        body["total"].as_u64().unwrap_or(0),
-    )
+    let list: Vec<Category> = body["collections"]
+        .as_array()
+        .map(|list| list.iter().map(parse_category).collect())
+        .unwrap_or_default();
+    let total = body["total"]
+        .as_u64()
+        .or_else(|| body["total_result_count"].as_u64())
+        .or_else(|| body["pagination"]["total"].as_u64())
+        .unwrap_or(list.len() as u64);
+    (list, total)
 }
 
 /// `{products:[...]}` of the batch read.

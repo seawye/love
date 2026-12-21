@@ -7,8 +7,8 @@ use super::{Root, color, icon, text};
 use crate::parity::Parity;
 use gpui::{AnyElement, Context, IntoElement, SharedString, Window, div, img, prelude::*, px};
 
-/// How many collections one page of the catalog read asks for (module 821816's page size).
-const PAGE: u32 = 5;
+/// How many collections one page of the catalog read asks for.
+const PAGE: u32 = 20;
 const COLUMN_GAP: f32 = 24.;
 
 const ITEM_TYPES: [(&str, &str); 5] = [
@@ -112,10 +112,33 @@ impl Root {
 
     /// The search read for the current filters and sort; its key names them so a change asks again.
     fn shop_run_search(&mut self) {
-        let route = data::search_route(&self.shop.filters, self.shop.sort, 0, 24);
+        let route = data::search_route(&self.shop.filters, self.shop.sort, 0, 48);
         let key = format!("shop:search:{}", route.len() as u64 * 31 + hash(&route));
-        self.shop.results = self.fetched.get(&key).map(data::parse_search);
+        if let Some(cached) = self.fetched.get(&key) {
+            self.shop.results = Some(data::parse_search(cached));
+        }
         self.shop.results_key = key.clone();
+        self.shop_request(&key, route);
+    }
+
+    fn shop_load_more_search(&mut self, offset: u32) {
+        let route = data::search_route(&self.shop.filters, self.shop.sort, offset, 48);
+        let key = format!(
+            "shop:search:page:{}:{offset}",
+            route.len() as u64 * 31 + hash(&route)
+        );
+        if let Some(cached) = self.fetched.get(&key) {
+            let (skus, more) = data::parse_search(cached);
+            if let Some((existing, has_more)) = self.shop.results.as_mut() {
+                for sku in skus {
+                    if !existing.contains(&sku) {
+                        existing.push(sku);
+                    }
+                }
+                *has_more = more;
+            }
+            return;
+        }
         self.shop_request(&key, route);
     }
 
@@ -272,14 +295,36 @@ impl Root {
             max <= px(0.) || -self.shop.scroll.offset().y + px(600.) >= max
         };
         let total = self.shop.collections_total as usize;
-        if near_end && categories.len() < total {
-            let next = (categories.len() as u32).div_ceil(PAGE);
-            self.shop_catalog_page(next);
+        let has_more_collections = total == 0 || categories.len() < total;
+        let next_page = (categories.len() as u32).div_ceil(PAGE);
+        if near_end && !categories.is_empty() && categories.len() < total {
+            self.shop_catalog_page(next_page);
         }
         let _ = loaded_pages;
         let mut list = div().flex().flex_col().gap(px(24.));
         for category in &categories {
             list = list.child(self.shop_category(category, filters_open, window, cx));
+        }
+        if has_more_collections && !categories.is_empty() {
+            list = list.child(
+                div().flex().justify_center().pt(px(8.)).child(
+                    div()
+                        .id("shop-collections-load-more")
+                        .px(px(20.))
+                        .py(px(10.))
+                        .rounded(px(8.))
+                        .bg(color("--background-mod-subtle"))
+                        .hover(|s| s.bg(color("--background-mod-strong")))
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(color("--text-strong"))
+                        .child("Показать ещё коллекции")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.shop_catalog_page(next_page);
+                            cx.notify();
+                        })),
+                ),
+            );
         }
         list.into_any_element()
     }
@@ -463,10 +508,39 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some((skus, _)) = self.shop.results.clone() else {
+        let Some((skus, has_more)) = self.shop.results.clone() else {
             return div().h(px(400.)).into_any_element();
         };
-        self.shop_grid(&skus, filters_open, window, cx)
+        let next_offset = skus.len() as u32;
+        let grid = self.shop_grid(&skus, filters_open, window, cx);
+        if !has_more {
+            return grid;
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(20.))
+            .child(grid)
+            .child(
+                div().flex().justify_center().child(
+                    div()
+                        .id("shop-search-load-more")
+                        .px(px(20.))
+                        .py(px(10.))
+                        .rounded(px(8.))
+                        .bg(color("--background-mod-subtle"))
+                        .hover(|s| s.bg(color("--background-mod-strong")))
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(color("--text-strong"))
+                        .child("Загрузить ещё товары")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.shop_load_more_search(next_offset);
+                            cx.notify();
+                        })),
+                ),
+            )
+            .into_any_element()
     }
 
     /// A category's own page: its banner and every product.

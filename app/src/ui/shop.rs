@@ -42,8 +42,8 @@ const GUTTER: f32 = 8.;
 const HEADER: f32 = 49.;
 /// The feed's first count and its step (`useState(12)` and `e => e + 12` of module 253782) and the count at which it
 /// stops growing and the end-of-feed block shows.
-pub(super) const FEED_FIRST: usize = 12;
-pub(super) const FEED_MAX: usize = 36;
+pub(super) const FEED_FIRST: usize = 24;
+pub(super) const FEED_MAX: usize = 240;
 
 /// The tabs of the header (`G2` of module 758836) the page can show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -909,13 +909,33 @@ impl Root {
                 for category in &categories {
                     remember(self, &category.products);
                 }
-                self.shop.collections.extend(categories);
-                self.shop.collections_total = total;
+                for category in categories {
+                    if !self
+                        .shop
+                        .collections
+                        .iter()
+                        .any(|existing| existing.sku_id == category.sku_id)
+                    {
+                        self.shop.collections.push(category);
+                    }
+                }
+                if total > self.shop.collections_total {
+                    self.shop.collections_total = total;
+                }
             }
             _ if key.starts_with("shop:search:") => {
                 let (skus, more) = data::parse_search(&body);
                 self.shop_need_products(&skus);
-                if key == self.shop.results_key {
+                if key.starts_with("shop:search:page:") {
+                    if let Some((existing, has_more)) = self.shop.results.as_mut() {
+                        for sku in skus {
+                            if !existing.contains(&sku) {
+                                existing.push(sku);
+                            }
+                        }
+                        *has_more = more;
+                    }
+                } else if key == self.shop.results_key {
                     self.shop.results = Some((skus, more));
                 }
             }
@@ -951,7 +971,15 @@ impl Root {
             _ if key.starts_with("shop:feed:") => {
                 let (skus, _) = data::parse_search(&body);
                 self.shop_need_products(&skus);
-                self.shop.feed = skus;
+                if key.contains(":page:") {
+                    for sku in skus {
+                        if !self.shop.feed.contains(&sku) {
+                            self.shop.feed.push(sku);
+                        }
+                    }
+                } else {
+                    self.shop.feed = skus;
+                }
             }
             _ if key.starts_with("shop:product:") => {
                 self.shop_seed_effects(&body);

@@ -719,7 +719,7 @@ impl Root {
         cx.notify();
     }
 
-    fn search_members(&mut self, guild: Id, query: &str) {
+    pub(super) fn search_members(&mut self, guild: Id, query: &str) {
         let (sort, join, page_size, filters) = self.members_state().map_or_else(
             || (1, JoinFilter::default(), PAGE_SIZES[0], Default::default()),
             |state| {

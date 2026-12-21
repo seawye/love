@@ -167,22 +167,27 @@ impl Root {
             if next != self.shop.feed_visible {
                 self.shop.feed_visible = next;
                 if let Some(sort @ (Sort::Recent | Sort::PriceLow)) = self.shop.feed_sort {
-                    let limit = (self.shop.feed_visible + 8) as u32;
+                    let offset = self.shop.feed.len() as u32;
+                    let limit = super::FEED_FIRST as u32;
                     let orbs = self.shop.tab == super::Tab::Orbs;
                     let filters = Filters {
                         orbs_eligible: orbs,
                         ..Filters::default()
                     };
-                    let route = data::search_route(&filters, sort, 0, limit);
+                    let route = data::search_route(&filters, sort, offset, limit);
                     let key = if orbs {
-                        format!("shop:feed:orbs:{sort:?}:{limit}")
+                        format!("shop:feed:orbs:{sort:?}:page:{offset}")
                     } else {
-                        format!("shop:feed:{sort:?}:{limit}")
+                        format!("shop:feed:{sort:?}:page:{offset}")
                     };
                     self.shop_request(&key, route);
                     if let Some(body) = self.fetched.get(&key).cloned() {
                         let (ids, _) = data::parse_search(&body);
-                        self.shop.feed = ids;
+                        for id in ids {
+                            if !self.shop.feed.contains(&id) {
+                                self.shop.feed.push(id);
+                            }
+                        }
                     }
                 }
                 window.request_animation_frame();
@@ -1459,8 +1464,7 @@ impl Root {
                 this.shop.feed_sort = Some(sort);
                 this.shop.feed_menu = false;
                 if !matches!(sort, Sort::Popular | Sort::Recommended) {
-                    // `limit: numVisibleItems + 8` (module 253782).
-                    let limit = (this.shop.feed_visible + 8) as u32;
+                    let limit = (this.shop.feed_visible + 8).min(48) as u32;
                     let orbs = this.shop.tab == super::Tab::Orbs;
                     let filters = Filters {
                         orbs_eligible: orbs,
@@ -1487,8 +1491,8 @@ impl Root {
             .px(px(16.))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.shop.shuffle += 1;
-                // `randomize: true`, `limit: numVisibleItems + 32`.
-                let limit = this.shop.feed_visible + 32;
+                // `randomize: true`, `limit: numVisibleItems + 32` (capped at 48 per request).
+                let limit = (this.shop.feed_visible + 32).min(48);
                 let orbs = this.shop.tab == super::Tab::Orbs;
                 let key = if orbs {
                     format!("shop:feed:orbs:shuffle{}", this.shop.shuffle)
