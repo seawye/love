@@ -1331,7 +1331,7 @@ impl Root {
                                         .line_height(px(16.))
                                         .font_weight(FontWeight(600.))
                                         .text_color(color("--text-default"))
-                                        .child(div().min_w(px(0.)).truncate().child("Boost Goal"))
+                                        .child(div().min_w(px(0.)).truncate().child(if super::dates::is_russian() { "Нужно бустов" } else { "Boost Goal" }))
                                         .child(
                                             div()
                                                 .min_w(px(0.))

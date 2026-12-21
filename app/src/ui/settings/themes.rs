@@ -462,7 +462,25 @@ impl Root {
                                     .text_color(color("--text-default"))
                                     .child(name),
                             )
-                    })),
+                    }))
+                    .child(
+                        div()
+                            .id("accent-preset-reset")
+                            .px(px(10.))
+                            .py(px(6.))
+                            .rounded(px(8.))
+                            .bg(color("--background-mod-subtle"))
+                            .hover(|s| s.bg(color("--background-mod-normal")))
+                            .cursor_pointer()
+                            .text_size(px(13.))
+                            .text_color(color("--text-muted"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                themes::set_master_enabled(false);
+                                this.show_success_toast("Тема сброшена на стандартную", cx);
+                                cx.notify();
+                            }))
+                            .child("Сбросить тему"),
+                    ),
             );
 
         let mut out = vec![

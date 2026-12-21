@@ -11,6 +11,7 @@ use dc_proto::pin;
 use dc_proto::secrets::Token;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
@@ -3064,7 +3065,7 @@ pub(crate) fn nonce() -> String {
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
     let base = now.saturating_sub(pin::SNOWFLAKE_EPOCH_MS) << 22;
     let next = LAST_NONCE
-        .fetch_update(
+        .try_update(
             std::sync::atomic::Ordering::Relaxed,
             std::sync::atomic::Ordering::Relaxed,
             |prev| Some(if base > prev { base } else { prev.saturating_add(1) }),

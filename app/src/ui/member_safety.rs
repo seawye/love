@@ -35,22 +35,76 @@ const REACH: [u64; 7] = [
 
 /// The join-method column's words (`getJoinTypeLabel`, module 589935 with the strings of module 11541).
 fn join_method(kind: u64, code: Option<&str>) -> (String, bool) {
+    let ru = super::dates::is_russian();
     match kind {
-        1 => ("Bot Invite".to_owned(), false),
-        2 => ("Integration".to_owned(), false),
-        3 => ("Server Discovery".to_owned(), false),
-        4 => ("Student Hub".to_owned(), false),
+        1 => (
+            if ru { "Бот-приглашение" } else { "Bot Invite" }.to_owned(),
+            false,
+        ),
+        2 => (
+            if ru { "Интеграция" } else { "Integration" }.to_owned(),
+            false,
+        ),
+        3 => (
+            if ru {
+                "Путеводитель по серверам"
+            } else {
+                "Server Discovery"
+            }
+            .to_owned(),
+            false,
+        ),
+        4 => (
+            if ru {
+                "Учебный центр"
+            } else {
+                "Student Hub"
+            }
+            .to_owned(),
+            false,
+        ),
         5 | 6 => match code {
             Some(code) => (code.to_owned(), true),
-            None if kind == 6 => ("Vanity URL".to_owned(), false),
-            None => ("Server Invite".to_owned(), false),
+            None if kind == 6 => (
+                if ru {
+                    "Именная ссылка"
+                } else {
+                    "Vanity URL"
+                }
+                .to_owned(),
+                false,
+            ),
+            None => (
+                if ru {
+                    "Приглашение на сервер"
+                } else {
+                    "Server Invite"
+                }
+                .to_owned(),
+                false,
+            ),
         },
-        7 => match code {
-            Some(code) => (format!("Manual Verification ({code})"), false),
-            None => ("Manual Verification".to_owned(), false),
-        },
-        8 => ("Linked Channel".to_owned(), false),
-        _ => ("Unknown".to_owned(), false),
+        7 => {
+            let label = if ru {
+                "Ручная проверка"
+            } else {
+                "Manual Verification"
+            };
+            match code {
+                Some(code) => (format!("{label} ({code})"), false),
+                None => (label.to_owned(), false),
+            }
+        }
+        8 => (
+            if ru {
+                "Связанный канал"
+            } else {
+                "Linked Channel"
+            }
+            .to_owned(),
+            false,
+        ),
+        _ => (if ru { "Неизвестно" } else { "Unknown" }.to_owned(), false),
     }
 }
 
@@ -125,7 +179,11 @@ impl Root {
                                 } else {
                                     "--channels-default"
                                 }))
-                                .child("Members"),
+                                .child(if super::dates::is_russian() {
+                                    "Участники"
+                                } else {
+                                    "Members"
+                                }),
                         )
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.open_member_view(guild, cx)),
@@ -169,7 +227,56 @@ impl Root {
                             .line_height(px(20.))
                             .font_weight(FontWeight(600.))
                             .text_color(color("--text-strong"))
-                            .child("Members"),
+                            .child(if super::dates::is_russian() {
+                                "Участники"
+                            } else {
+                                "Members"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .pl(px(12.))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .children(
+                                if super::dates::is_russian() {
+                                    [
+                                        ("Все участники", true),
+                                        ("Ожидание", false),
+                                        ("Отклонено", false),
+                                        ("Одобрено", false),
+                                    ]
+                                } else {
+                                    [
+                                        ("All Members", true),
+                                        ("Pending", false),
+                                        ("Rejected", false),
+                                        ("Approved", false),
+                                    ]
+                                }
+                                .into_iter()
+                                .map(|(label, active)| {
+                                    div()
+                                        .px(px(10.))
+                                        .py(px(5.))
+                                        .rounded(px(8.))
+                                        .bg(if active {
+                                            color("--background-mod-strong")
+                                        } else {
+                                            gpui::transparent_black()
+                                        })
+                                        .text_size(px(13.))
+                                        .line_height(px(16.))
+                                        .font_weight(FontWeight(if active { 600. } else { 500. }))
+                                        .text_color(color(if active {
+                                            "--text-strong"
+                                        } else {
+                                            "--interactive-text-default"
+                                        }))
+                                        .child(label)
+                                }),
+                            ),
                     ),
             )
             .child(
@@ -490,7 +597,11 @@ impl Root {
                             .line_height(px(20.))
                             .font_weight(FontWeight(500.))
                             .text_color(color("--text-strong"))
-                            .child("Recent Members"),
+                            .child(if super::dates::is_russian() {
+                                "Недавние участники"
+                            } else {
+                                "Recent Members"
+                            }),
                     )
                     .child(
                         div()
@@ -555,28 +666,35 @@ impl Root {
                                     .w(px(177.4))
                                     .flex_none()
                                     .px(px(8.))
-                                    .child(head("Name", false)),
+                                    .child(head(
+                                        if super::dates::is_russian() {
+                                            "Имя"
+                                        } else {
+                                            "Name"
+                                        },
+                                        false,
+                                    )),
                             )
-                            .child(column(93.7).child(self.members_filter_header(
+                            .child(column(124.).child(self.members_filter_header(
                                 guild,
                                 FilterMenu::Joined,
                                 "xcKP1P",
                                 cx,
                             )))
-                            .child(column(92.9).child(self.members_filter_header(
+                            .child(column(108.).child(self.members_filter_header(
                                 guild,
                                 FilterMenu::Account,
                                 "sPph4O",
                                 cx,
                             )))
-                            .child(column(94.3).child(self.members_join_header(guild, cx)))
+                            .child(column(138.).child(self.members_join_header(guild, cx)))
                             .child(column(169.5).child(self.members_filter_header(
                                 guild,
                                 FilterMenu::Roles,
                                 "2SZsWX",
                                 cx,
                             )))
-                            .child(column(92.4).child(self.members_filter_header(
+                            .child(column(96.).child(self.members_filter_header(
                                 guild,
                                 FilterMenu::Signals,
                                 "7V3759",

@@ -508,7 +508,14 @@ impl Root {
             style.caret = "--input-text-default".into();
             style.placeholder = "--input-placeholder-text-default".into();
             let mut editor = Editor::new(style, cx);
-            editor.set_placeholder("Search by username or id".to_owned());
+            editor.set_placeholder(
+                if super::dates::is_russian() {
+                    "Поиск по имени пользователя или ID"
+                } else {
+                    "Search by username or id"
+                }
+                .to_owned(),
+            );
             editor
         });
         let events = cx.subscribe(&search, move |this, editor, event: &EditorEvent, cx| {
@@ -2158,7 +2165,11 @@ impl Root {
                 16.,
                 "--control-secondary-text-default",
             ))
-            .child("Sort")
+            .child(if super::dates::is_russian() {
+                "Сортировать"
+            } else {
+                "Sort"
+            })
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(state) = this.members_state_mut() {
                     state.sort_open = !state.sort_open;
@@ -2185,7 +2196,11 @@ impl Root {
             .line_height(px(18.))
             .font_weight(FontWeight(500.))
             .text_color(color("--control-critical-secondary-text-default"))
-            .child("Prune")
+            .child(if super::dates::is_russian() {
+                "Очистить"
+            } else {
+                "Prune"
+            })
             .on_click(cx.listener(move |this, _, _, cx| this.open_prune(guild, cx)))
             .into_any_element()
     }

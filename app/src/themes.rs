@@ -1046,7 +1046,7 @@ pub fn install_accent_theme(label: &str, rgb: u32) -> Result<String, String> {
     let css = format!(
         "/**\n * @name Акцент: {label}\n * @author Love\n * @version 1.0\n * @description Тема, собранная из одного акцентного цвета ({brand}).\n */\n:root {{\n  --brand-500: {brand};\n  --brand-560: {brand_dark};\n  --background-brand: {brand};\n  --background-base-lowest: {bg_lowest};\n  --background-base-lower: {bg_lower};\n  --background-base-low: {bg_low};\n  --background-surface-high: {surface_high};\n  --background-surface-higher: {surface_higher};\n  --text-link: {link};\n}}\n"
     );
-    install_local_theme("love-accent", &css)
+    install_local_theme("love-accent", &css).map_err(|e| e.to_string())
 }
 
 pub fn builtin_theme_css(slug: &str) -> Option<&'static str> {
