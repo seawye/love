@@ -394,14 +394,19 @@ impl Audio {
             self.thread.unpark();
         }
     }
-    /// Idempotent. Each gate only invalidates its own direction.
+    /// Idempotent. Each gate only invalidates its own direction and wakes the worker immediately.
     pub fn set_controls(&self, muted: bool, deafened: bool) {
         let muted = muted || deafened;
-        if self.gate.muted.swap(muted, Ordering::AcqRel) != muted {
+        let mute_changed = self.gate.muted.swap(muted, Ordering::AcqRel) != muted;
+        let deaf_changed = self.gate.deafened.swap(deafened, Ordering::AcqRel) != deafened;
+        if mute_changed {
             self.gate.capture_generation.fetch_add(1, Ordering::AcqRel);
         }
-        if self.gate.deafened.swap(deafened, Ordering::AcqRel) != deafened {
+        if deaf_changed {
             self.gate.playback_generation.fetch_add(1, Ordering::AcqRel);
+        }
+        if mute_changed || deaf_changed {
+            self.thread.unpark();
         }
     }
     pub fn set_loopback(&self, loopback: bool) {
@@ -538,7 +543,25 @@ fn run(
             active.input_stream = None;
             input_retry_at = now + INPUT_RETRY_DELAY;
         }
-        if active.input_stream.is_none() && now >= input_retry_at {
+        // The microphone opening after a gap (mute, a new call) starts the processors afresh.
+        // While muted (and not in Mic Test loopback), close the OS input stream completely so
+        // Windows turns off the microphone indicator and hardware monitoring stops immediately.
+        let open = gate.capturing();
+        if open != capturing {
+            capturing = open;
+            if open {
+                processor.reset();
+                input_retry_at = now;
+            } else {
+                active.input_stream = None;
+                while active.input.pop().is_ok() {}
+            }
+            watcher.reset();
+            if call {
+                prefs().store_input(None, watcher.detected_this_connection());
+            }
+        }
+        if active.input_stream.is_none() && open && now >= input_retry_at {
             input_retry_at = now + INPUT_RETRY_DELAY;
             match open_input(&active.host, gate) {
                 Ok((stream, ring)) => {
@@ -546,18 +569,6 @@ fn run(
                     active.input = ring;
                 }
                 Err(error) => debug!("voice microphone unavailable: {error}"),
-            }
-        }
-        // The microphone opening after a gap (mute, a new call) starts the processors afresh.
-        let open = gate.capturing();
-        if open != capturing {
-            capturing = open;
-            if open {
-                processor.reset();
-            }
-            watcher.reset();
-            if call {
-                prefs().store_input(None, watcher.detected_this_connection());
             }
         }
         if call && let Some(change) = watcher.tick(now) {

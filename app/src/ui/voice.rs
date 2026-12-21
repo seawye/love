@@ -677,11 +677,13 @@ impl Root {
     }
 
     pub(super) fn toggle_self_mute(&mut self, cx: &mut Context<Self>) {
-        if self.vad_blocks_mute_toggle(cx) {
+        let before = (self.self_mute || self.self_deaf, self.self_deaf);
+        let want_mute = !before.0;
+        // Only block unmuting when USE_VAD is missing; explicitly muting must always succeed.
+        if !want_mute && self.vad_blocks_mute_toggle(cx) {
             return;
         }
-        let before = (self.self_mute || self.self_deaf, self.self_deaf);
-        self.self_mute = !(self.self_mute || self.self_deaf);
+        self.self_mute = want_mute;
         // Unmuting while deafened undeafens too, as the official toggle does.
         if !self.self_mute {
             self.self_deaf = false;

@@ -1235,11 +1235,17 @@ pub(crate) async fn run(
                 // late frame is only late, and a tick lost to a busy loop only bunches the frames up.
                 let muted = control.self_mute || control.self_deaf;
                 send_steps.clear();
+                let was_speaking = send_pacer.speaking();
                 let latest = if waiting {
                     send_pacer.idle(&capture, now.into_std())
                 } else {
                     send_pacer.tick(&capture, enabled && !muted, now.into_std(), &mut send_steps)
                 };
+                if muted && was_speaking && !resuming {
+                    send_steps.clear();
+                    send_pacer.force_stop_speaking();
+                    text_or_resume(&mut ws, &mut reconnect, transport.is_some(), signal::speaking(false, ssrc)).await?;
+                }
                 local_activity = if (enabled || waiting) && !muted {
                     let bridge_jitter = waiting && !prefs().processing.push_to_talk();
                     activity::local_hold(latest.as_ref(), bridge_jitter, local_activity)

@@ -327,8 +327,8 @@ pub(crate) static DEEP_LEVEL_HANDOVERS: AtomicU64 = AtomicU64::new(0);
 /// matched it within 3 dB, with less noise left. The edges are 4 dB apart: -30 dBFS in a quiet room reads about -41
 /// over a two-minute call and crossed a 2 dB band five times. A calibration of the Krisp stand-in, not a value of the
 /// official client.
-const QUIET_ENTER_DBFS: f32 = -43.0;
-const QUIET_LEAVE_DBFS: f32 = -39.0;
+const QUIET_ENTER_DBFS: f32 = -52.0;
+const QUIET_LEAVE_DBFS: f32 = -48.0;
 /// A hand-over between the model and the standard suppressor waits for a pause of 200 ms (20 blocks the voice
 /// detector puts under even odds), at least 5 s after the last one.
 const SWITCH_PAUSE_BLOCKS: u32 = 20;
@@ -444,11 +444,11 @@ fn db_to_gain(db: f32) -> f32 {
 }
 
 /// The first hold after the model falls behind: two seconds.
-const HOLD_FRAMES: u64 = 100;
-/// The longest hold: thirty seconds.
-const MAX_HOLD_FRAMES: u64 = 1_500;
-/// Falling behind again within this many frames of the last hold's end (a minute) doubles the hold.
-const RELAPSE_FRAMES: u64 = 3_000;
+const HOLD_FRAMES: u64 = 25;
+/// The longest hold: five seconds.
+const MAX_HOLD_FRAMES: u64 = 250;
+/// Falling behind again within this many frames of the last hold's end (20 seconds) doubles the hold.
+const RELAPSE_FRAMES: u64 = 1_000;
 /// Frames a restarted model runs before it is heard: its recurrent state and look-ahead settle in about 100 ms.
 const WARM_FRAMES: u32 = 5;
 
@@ -493,7 +493,7 @@ impl DelayLine {
 const DEEP_DEFAULT_DELAY: usize = 1440;
 
 /// How long the worker waits for a frame back: the model takes a few milliseconds of its 20.
-const DEEP_WAIT: Duration = Duration::from_millis(15);
+const DEEP_WAIT: Duration = Duration::from_millis(22);
 
 /// How DeepFilterNet is run: its attenuation limit, and the local SNR thresholds (dB) below which it treats a hop
 /// as noise only (and applies its full attenuation), above which it leaves a hop as it is, and above which it skips
@@ -888,9 +888,8 @@ fn webrtc_config(settings: Settings) -> Config {
 /// Standard: WebRTC's noise suppressor.
 fn standard_suppression() -> NoiseSuppression {
     NoiseSuppression {
-        // The high (18 dB) setting can mistake the quiet part of a word for
-        // background, then release it at full level. WebRTC's default is 12 dB.
-        level: NoiseSuppressionLevel::Moderate,
+        // High (18 dB) suppresses keyboard clicks, fans and background noise cleanly.
+        level: NoiseSuppressionLevel::High,
         ..Default::default()
     }
 }

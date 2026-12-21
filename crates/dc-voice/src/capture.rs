@@ -94,6 +94,14 @@ impl SendPacer {
         self.speaking
     }
 
+    /// Immediately ends an open talk spurt (e.g. on mute) without sending trailing silence frames.
+    pub(crate) fn force_stop_speaking(&mut self) {
+        self.speaking = false;
+        self.silence = 0;
+        self.empty = 0;
+        self.last_voice = None;
+    }
+
     /// Ticks of wall clock since the last call: the first call counts one.
     fn due(&mut self, now: Instant) -> i64 {
         let origin = *self.origin.get_or_insert(now);
